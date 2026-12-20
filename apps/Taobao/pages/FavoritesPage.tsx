@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
@@ -6,6 +6,7 @@ import { TopBar, Img, Price, EmptyState, SwipeRow, useToast } from '../component
 import { ItemGrid } from '../components/ItemCard';
 import { fmt } from '../utils/format';
 import type { TaobaoStringKey } from '../res/strings';
+import { usePageState } from '@/os/hooks/usePageState';
 
 const BUSINESS_TAB_KEYS: TaobaoStringKey[] = ['ordersShoppingTab', 'ordersFlashTab', 'ordersFliggyTab'];
 
@@ -17,8 +18,8 @@ export default function FavoritesPage() {
   const items = useTaobaoStore((st) => st.items);
   const removeFavorite = useTaobaoStore((st) => st.removeFavorite);
   const setPriceAlert = useTaobaoStore((st) => st.setPriceAlert);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [manage, setManage] = useState(false);
+  const [menuFor, setMenuFor] = usePageState<string | null>('menuFor', null);
+  const [manage, setManage] = usePageState('manage', false);
   const [toast, showToast] = useToast();
 
   const favItems = favorites.map((id) => items.find((i) => i.id === id)).filter(Boolean) as typeof items;

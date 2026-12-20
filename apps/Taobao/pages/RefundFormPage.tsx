@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { REFUND_REASONS } from '../constants';
@@ -6,6 +6,8 @@ import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import { TopBar, Img, Price, useToast } from '../components/ui';
 import { fmt } from '../utils/format';
+import { commitDraft, useDraftField } from '../working';
+import { usePageState } from '@/os/hooks/usePageState';
 
 /**
  * 退款申请表单(spec: orders.refundForm;qa:Q2 仅退款原因必填,金额只读)
@@ -21,8 +23,8 @@ export default function RefundFormPage() {
 
   const order = useTaobaoStore((st) => st.orders.find((o) => o.id === orderId));
   const submitRefund = useTaobaoStore((st) => st.submitRefund);
-  const [reason, setReason] = useState<string | null>(null);
-  const [reasonOpen, setReasonOpen] = useState(false);
+  const [reason, setReason] = useDraftField<string | null>(['orders', orderId], 'reason', null);
+  const [reasonOpen, setReasonOpen] = usePageState('reasonOpen', false);
 
   if (!order) {
     return (
@@ -94,7 +96,7 @@ export default function RefundFormPage() {
           {...bindTap({ kind: 'action', id: 'refund.form.submit' }, {
             onTrigger: () => {
               if (!reason) { showToast(s.selectRefundReasonToast); return; }
-              submitRefund(order.id, refundType, reason);
+              commitDraft(['orders', order.id], () => submitRefund(order.id, refundType, reason));
               showToast(s.refundSubmitSuccessToast);
               window.setTimeout(() => go('refund.done-open'), 600);
             },

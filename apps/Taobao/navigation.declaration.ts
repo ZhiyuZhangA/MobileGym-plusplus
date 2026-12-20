@@ -228,7 +228,7 @@ export const NAVIGATION_DECLARATION = {
           ],
         },
       ],
-      queryParams: {},
+      queryParams: { panel: 'string', order: 'string' },
       description: '确认订单页',
     },
     {
@@ -277,6 +277,9 @@ export const NAVIGATION_DECLARATION = {
           id: 'taobao.orderDetail.base', search: {}, description: '订单详情(状态驱动)',
           actions: [
             { id: 'orderDetail.pay.open', label: '继续付款', behavior: 'open' },
+            { id: 'orderDetail.payMethod.select.option', label: '切换支付方式', behavior: 'select' },
+            { id: 'orderDetail.cancel.open', label: '取消订单', behavior: 'open' },
+            { id: 'orderDetail.delete.open', label: '删除已关闭订单', behavior: 'open' },
             { id: 'orderDetail.refund.open', label: '申请售后(类型弹层)', behavior: 'open' },
             { id: 'orderDetail.receipt.confirm', label: '订单详情-确认收货', behavior: 'submit' },
             { id: 'orderDetail.orderNo.copy', label: '复制订单编号', behavior: 'other' },
@@ -290,9 +293,17 @@ export const NAVIGATION_DECLARATION = {
         },
         { id: 'taobao.orderDetail.service', search: { panel: 'service' }, description: '服务保障弹层' },
         { id: 'taobao.orderDetail.pay', search: { panel: 'pay' }, description: '继续付款弹层' },
+        { id: 'taobao.orderDetail.cancel', search: { panel: 'cancel' }, description: '订单取消弹层',
+          actions: [
+            { id: 'orderDetail.cancel.reason', label: '选择取消原因', behavior: 'select' },
+            { id: 'orderDetail.cancel.dismiss', label: '暂不取消', behavior: 'close' },
+            { id: 'orderDetail.cancel.confirm', label: '确定取消', behavior: 'submit' },
+          ] },
+        { id: 'taobao.orderDetail.delete', search: { panel: 'delete' }, description: '删除订单确认',
+          actions: [{ id: 'orderDetail.delete.confirm', label: '确认删除订单', behavior: 'submit' }] },
         { id: 'taobao.orderDetail.confirmReceipt', search: { panel: 'confirmReceipt' }, description: '确认收货弹层' },
       ],
-      queryParams: {},
+      queryParams: { panel: 'string' },
       description: '订单详情',
     },
     {
@@ -444,6 +455,7 @@ export const NAVIGATION_DECLARATION = {
           actions: [
             { id: 'address.manage.toggle', label: '地址管理模式(qa:Q11)', behavior: 'toggle' },
             { id: 'address.select.confirmDialog.open', label: '选择地址确认弹窗(qa:Q10)', behavior: 'open', scope: 'item', paramsSchema: { addressId: 'string' } },
+            { id: 'address.order.confirm', label: '确认修改待付款订单地址', behavior: 'submit' },
           ],
         },
         {
@@ -453,7 +465,7 @@ export const NAVIGATION_DECLARATION = {
           ],
         },
       ],
-      queryParams: { mode: 'string' },
+      queryParams: { mode: 'string', orderId: 'string' },
       description: '收货地址',
     },
     {
@@ -473,7 +485,7 @@ export const NAVIGATION_DECLARATION = {
         },
         { id: 'taobao.addressEdit.region', search: { region: 'open' }, description: '省市区选择器弹层' },
       ],
-      queryParams: { id: 'string' },
+      queryParams: { id: 'string', mode: 'string' },
       description: '新增/编辑地址',
     },
     {
@@ -644,6 +656,12 @@ export const NAVIGATION_DECLARATION = {
     { id: 'orderConfirm.address.change', from: '/order/confirm', to: '/me/address', search: { mode: 'select' },
       searchParams: {}, mode: 'push', params: {}, label: '更换收货地址',
       ui: { placement: 'content', icon: 'location', gesture: 'tap' } },
+    { id: 'orderDetail.address.change', from: '/orders/:orderId', to: '/me/address', search: { mode: 'select' },
+      searchParams: { orderId: 'string' }, mode: 'push', params: { orderId: 'string' }, label: '修改订单地址',
+      ui: { placement: 'content', icon: 'location', gesture: 'tap' } },
+    { id: 'orderDetail.reorder', from: '/orders/:orderId', to: '/order/confirm', search: {},
+      searchParams: {}, mode: 'push', params: {}, label: '再买一单',
+      ui: { placement: 'content', icon: 'buy', gesture: 'tap' } },
     { id: 'address.select.confirm', from: { path: '/me/address', search: { mode: 'select' } }, to: '/order/confirm',
       search: {}, searchParams: {}, mode: 'push', params: {},
       label: '选中地址返回(qa:Q10 弹确认后)', ui: { placement: 'content', icon: 'check', gesture: 'tap' } },
@@ -710,8 +728,10 @@ export const NAVIGATION_DECLARATION = {
       ui: { placement: 'content', icon: 'ticket', gesture: 'tap' } },
     // ---- 地址 ----
     { id: 'address.new-open', from: '/me/address', to: '/me/address/edit', search: {}, searchParams: {},
+      preserveParams: ['mode'],
       mode: 'push', params: {}, label: '新增地址', ui: { placement: 'topbar', icon: 'plus', gesture: 'tap' } },
     { id: 'address.edit-open', from: '/me/address', to: '/me/address/edit', search: {},
+      preserveParams: ['mode'],
       searchParams: { id: 'string' }, mode: 'push', params: {}, label: '编辑地址',
       ui: { placement: 'content', icon: 'edit', gesture: 'tap' } },
     { id: 'address.save', from: '/me/address/edit', to: '/me/address', search: {}, searchParams: {},

@@ -2,6 +2,22 @@ import type { strings } from './strings';
 
 export const stringsEn: Partial<Record<keyof typeof strings, string>> = {
   appName: 'Taobao',
+  orderStatusCancelled: 'Order closed',
+  cancelOrderTitle: 'Cancel order',
+  cancelOrderHint: 'Cancellation is final. Returned coupons and credits must be used before expiry.',
+  cancelExpensive: 'Price is too high',
+  cancelWrongAddress: 'Wrong shipping address',
+  cancelNoHuabei: 'Seller does not accept Huabei',
+  cancelNotNeeded: 'No longer needed',
+  cancelOther: 'Other',
+  keepOrder: 'Keep order',
+  confirmCancelOrder: 'Cancel order',
+  cancelOrderSuccess: 'Order cancelled',
+  changeOrderAddress: 'Change',
+  amountDue: 'Amount due',
+  deleteClosedOrder: 'Delete order',
+  deleteOrderPrompt: 'Delete this closed order?',
+  closedAtLabel: 'Closed at',
 
   tabHome: 'Home',
   tabVideo: 'Video',

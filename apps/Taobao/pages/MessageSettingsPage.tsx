@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import { TopBar } from '../components/ui';
 import type { TaobaoStringKey } from '../res/strings';
+import { usePageState } from '@/os/hooks/usePageState';
 
 const PLATFORM_PREF_KEYS: TaobaoStringKey[] = [
   'activityDiscountLabel', 'prefInteractive', 'prefTaobaoTeam', 'prefServiceReminder',
@@ -14,7 +15,8 @@ const CHAT_PREF_KEYS: TaobaoStringKey[] = ['prefShopService', 'prefFriendMsg'];
 export default function MessageSettingsPage() {
   const { bindTap } = useTaobaoGestures();
   const s = useStrings();
-  const [prefs, setPrefs] = useState<Record<string, boolean>>(
+  const [prefs, setPrefs] = usePageState<Record<string, boolean>>(
+    'prefs',
     Object.fromEntries([...PLATFORM_PREF_KEYS, ...CHAT_PREF_KEYS].map((p) => [p, true])),
   );
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { SORT_OPTIONS } from '../constants';
@@ -10,6 +10,7 @@ import { fmt } from '../utils/format';
 import type { TaobaoStringKey } from '../res/strings';
 import { IcNavBack, IcCamera, IcFilter } from '../res/icons';
 import type { TbItem } from '../types';
+import { useDraftField } from '../working';
 
 const FILTER_GROUP_KEYS: { nameKey: TaobaoStringKey; optionKeys: TaobaoStringKey[] }[] = [
   { nameKey: 'filterGroupLogistics', optionKeys: ['logisticsFreeShipping', 'logisticsReturnGuarantee', 'logisticsShip48h', 'logisticsShip24h', 'logisticsHomeDelivery', 'logisticsNextDay'] },
@@ -31,9 +32,9 @@ export default function SearchResultPage() {
   const s = useStrings();
   const items = useTaobaoStore((st) => st.items);
   const shops = useTaobaoStore((st) => st.shops);
-  const [pendingFilters, setPendingFilters] = useState<string[]>([]);
-  const [appliedFilters, setAppliedFilters] = useState<string[]>([]);
-  const [priceAsc, setPriceAsc] = useState(true);
+  const [pendingFilters, setPendingFilters] = useDraftField<string[]>(['search', 'filters'], 'pendingFilters', []);
+  const [appliedFilters, setAppliedFilters] = useDraftField<string[]>(['search', 'filters'], 'appliedFilters', []);
+  const [priceAsc, setPriceAsc] = useDraftField(['search', 'filters'], 'priceAsc', true);
 
   const kw = q.trim().toLowerCase();
   let matched = kw

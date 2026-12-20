@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
@@ -6,6 +6,8 @@ import { useStrings } from '../hooks/useStrings';
 import { TopBar, Img, Price, useToast } from '../components/ui';
 import { fmt } from '../utils/format';
 import { IcSmile, IcCirclePlus, IcMic } from '../res/icons';
+import { commitDraft, useDraftField } from '../working';
+import { usePageState } from '@/os/hooks/usePageState';
 
 /**
  * 会话页(spec: message.chat / message.aiChat,IMG_8744/8713)
@@ -25,8 +27,8 @@ export default function ChatPage() {
   const confirmChatAddress = useTaobaoStore((st) => st.confirmChatAddress);
   const markChatRead = useTaobaoStore((st) => st.markChatRead);
 
-  const [input, setInput] = useState('');
-  const [floatCardVisible, setFloatCardVisible] = useState(true);
+  const [input, setInput] = useDraftField(['chats', chatId], 'input', '');
+  const [floatCardVisible, setFloatCardVisible] = usePageState('floatCardVisible', true);
   const [toast, showToast] = useToast();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -60,7 +62,7 @@ export default function ChatPage() {
 
   const send = () => {
     if (!input.trim()) return;
-    sendChatMessage(chat.id, input);
+    commitDraft(['chats', chat.id], () => sendChatMessage(chat.id, input));
     setInput('');
   };
 

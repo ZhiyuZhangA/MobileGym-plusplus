@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import { Img } from '../components/ui';
 import { IcNavBack, IcUsers, IcComment, IcClock, IcShop, IcPackage, IcBell, IcCard } from '../res/icons';
 import type { TaobaoStringKey } from '../res/strings';
+import { useDraftField } from '../working';
 
 const CATEGORIES: { icon: typeof IcUsers; labelKey: TaobaoStringKey }[] = [
   { icon: IcUsers, labelKey: 'catContacts' },
@@ -21,7 +22,7 @@ export default function MessageSearchPage() {
   const { bindTap, bindBack } = useTaobaoGestures();
   const s = useStrings();
   const chats = useTaobaoStore((st) => st.chats);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useDraftField(['messages'], 'q', '');
 
   const results = q.trim()
     ? chats.filter((c) =>

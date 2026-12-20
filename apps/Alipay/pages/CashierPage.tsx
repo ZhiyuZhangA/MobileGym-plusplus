@@ -13,6 +13,7 @@ import { DefaultAvatar } from '../components/DefaultAvatar';
 import type { AlipayUserInfo } from '../types';
 import { isPayPinComplete } from '../payPin';
 import { PayPinCapture } from '@/os/components/PayPinCapture';
+import { usePageState } from '@/os/hooks/usePageState';
 
 export function getCashierExpectedPassword(userInfo: Pick<AlipayUserInfo, 'paymentPassword'> | null | undefined): string {
   return String(userInfo?.paymentPassword ?? '');
@@ -32,11 +33,11 @@ export const CashierPage: React.FC = () => {
   const locale = useLocale();
   const isEnglish = locale === 'en';
   const isPasswordModalVisible = searchParams.get('modal') === 'password';
-  const [selectedMethodId, setSelectedMethodId] = useState<string>('huabei');
-  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [selectedMethodId, setSelectedMethodId] = usePageState<string>('selectedMethodId', 'huabei');
+  const [cancelDialogOpen, setCancelDialogOpen] = usePageState('cancelDialogOpen', false);
 
   // Password state
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = usePageState('password', '');
   const [error, setError] = useState(false);
   const calledRef = useRef(false);
 
@@ -122,9 +123,9 @@ export const CashierPage: React.FC = () => {
     returnResult({ resultCode: 'OK', data: { tradeNo: `T${now()}` } });
   };
 
-  // Password logic
+  // Password logic: cleared when the sheet closes, so that it opens empty and a restored PIN is kept
   useEffect(() => {
-    if (isPasswordModalVisible) {
+    if (!isPasswordModalVisible) {
       setPassword('');
       setError(false);
       calledRef.current = false;

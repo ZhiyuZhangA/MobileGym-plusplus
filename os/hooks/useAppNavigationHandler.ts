@@ -8,6 +8,7 @@ import { AppNavigatorRegistry } from '../AppNavigatorRegistry';
 import { AppLifecycle, type LifecycleEvent } from '../AppLifecycle';
 import { BackDispatcher } from '../BackDispatcher';
 import { useActivityContext } from '../ActivityContext';
+import { setRoute, takeInitialHistory } from '../backendPage';
 import { TaskManager } from '../TaskManager';
 import { useAppReady } from './useAppReady';
 import { syncTracker, getTracker } from '../utils/memoryHistoryTracker';
@@ -19,6 +20,7 @@ interface Options {
   onBackground?: () => void;
   onDestroy?: () => void;
   onNavigate?: (path: string, navigate: (nextPath: string) => void) => void;
+  legacyBackStack?: (route: string) => string[] | undefined;
 }
 
 interface NavOptions { replace?: boolean }
@@ -27,12 +29,7 @@ export function useAppNavigationHandler(appId: string, options: Options) {
   const navigate = useNavigate();
   const location = useLocation();
   const { navigator } = useContext(UNSAFE_NavigationContext);
-  const { taskId } = useActivityContext();
-
-  // Sync the shadow history tracker on every location change.
-  useEffect(() => {
-    syncTracker(navigator, location);
-  }, [navigator, location.pathname, location.search, location.key]);
+  const { taskId, activityId } = useActivityContext();
 
   const optionsRef = useRef(options);
   const routeRef = useRef<AppRouteInfo>({
@@ -110,6 +107,28 @@ export function useAppNavigationHandler(appId: string, options: Options) {
       AppNavigatorRegistry.unregister(appId);
     };
   }, [appId, navigate, navigator, taskId]);
+
+  useEffect(() => {
+    const memory = navigator as typeof navigator & { location?: typeof location };
+    // StrictMode may re-run the launch effect after the router already moved.
+    if (memory.location && memory.location.key !== location.key) return;
+    const route = location.pathname + location.search;
+    const entries = takeInitialHistory(activityId, route, optionsRef.current.legacyBackStack);
+    if (entries && memory.location) {
+      // Batch the writes so intermediate screens do not mount or run business
+      // effects. Sync each entry explicitly since React only sees the final one.
+      entries.forEach((path, index) => {
+        if (index === 0) memory.replace(path);
+        else memory.push(path);
+        syncTracker(memory, memory.location!);
+      });
+      return;
+    }
+    syncTracker(navigator, location);
+    const tracker = getTracker(navigator);
+    const stack = tracker?.stack.slice(0, tracker.index).map(entry => entry.pathname + entry.search) ?? [];
+    setRoute(activityId, route, stack.filter(Boolean));
+  }, [activityId, navigator, location]);
 
   useEffect(() => {
     const state = TaskManager.getState();

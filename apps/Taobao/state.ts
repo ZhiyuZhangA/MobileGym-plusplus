@@ -4,7 +4,7 @@ import { manifest } from './manifest';
 import { DATA_VERSION } from './constants';
 import { TAOBAO_CONFIG } from './data';
 import type {
-  TaobaoState, TaobaoActions, TbCartItem, TbOrder, TbOrderLine, TbChatMessage,
+  TaobaoState, TaobaoActions, TbCartItem, TbOrder, TbOrderLine, TbChatMessage, TbAddress,
 } from './types';
 
 const initialState: TaobaoState = JSON.parse(JSON.stringify(TAOBAO_CONFIG));
@@ -13,6 +13,17 @@ let seq = 0;
 const genId = (prefix: string) => `${prefix}_${TimeService.now()}_${seq++}`;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function shippingAddress(addr: TbAddress) {
+  return {
+    addressId: addr.id,
+    addressSnapshot: {
+      name: addr.name,
+      phone: addr.phone.slice(0, 3) + '****' + addr.phone.slice(-4),
+      full: addr.region.replace(/ /g, '') + addr.detail,
+    },
+  };
+}
 
 /** AI 购物助手脚本化回复(P2,不接真模型) */
 function aiReply(input: string): string {
@@ -168,12 +179,8 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
         shippingFee: 0,
         paidAmount: itemTotal,
         status: 'pendingPayment',
-        addressSnapshot: {
-          name: addr.name,
-          phone: addr.phone.slice(0, 3) + '****' + addr.phone.slice(-4),
-          full: addr.region.replace(/ /g, '') + addr.detail,
-        },
-        payMethod: null,
+        ...shippingAddress(addr),
+        payMethod: ck.payMethod,
         createdAt: TimeService.now(),
         paidAt: null, shippedAt: null, completedAt: null,
         payDeadline: TimeService.now() + 2 * 3600_000,
@@ -195,8 +202,29 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
       }));
       return orderId;
     },
-    markOrderPaid: (orderId) => {
-      const payMethod = get().checkout?.payMethod ?? '支付宝';
+    setOrderAddress: (orderId, addressId) => {
+      const addr = get().addresses.find(a => a.id === addressId);
+      if (!addr) return;
+      set(s => ({ orders: s.orders.map(o => o.id === orderId && o.status === 'pendingPayment'
+        ? { ...o, ...shippingAddress(addr) } : o) }));
+    },
+    setOrderPayMethod: (orderId, payMethod) => {
+      set(s => ({ orders: s.orders.map(o => o.id === orderId && o.status === 'pendingPayment'
+        ? { ...o, payMethod } : o) }));
+    },
+    cancelOrder: (orderId, reason) => {
+      if (!reason.trim()) return;
+      set(s => ({ orders: s.orders.map(o => o.id === orderId && o.status === 'pendingPayment'
+        ? { ...o, status: 'cancelled' as const, payDeadline: null, cancelReason: reason, cancelledAt: TimeService.now() }
+        : o) }));
+    },
+    deleteCancelledOrder: (orderId) => {
+      set(s => ({ orders: s.orders.filter(o => o.id !== orderId || o.status !== 'cancelled') }));
+    },
+    markOrderPaid: (orderId, fromCheckout = false) => {
+      const order = get().orders.find(o => o.id === orderId);
+      if (!order || order.status !== 'pendingPayment') return false;
+      const payMethod = order.payMethod ?? '支付宝';
       set((s) => ({
         orders: s.orders.map((o) =>
           o.id === orderId
@@ -209,8 +237,9 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
               }
             : o,
         ),
-        checkout: null,
+        checkout: fromCheckout ? null : s.checkout,
       }));
+      return true;
     },
 
     // ---------- 订单 ----------

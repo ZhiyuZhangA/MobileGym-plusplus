@@ -7,8 +7,12 @@ import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import { TopBar, Img, Price, ShopBadge, BottomSheet, usePanel, useToast } from '../components/ui';
 import { PayPanel } from '../components/PayPanel';
+import { OrderCancellation } from '../components/OrderCancellation';
+import { PaymentMethods } from '../components/PaymentMethods';
+import { useOrderPayment } from '../hooks/useOrderPayment';
 import { formatCountdown, formatDateTime, formatRemain, fmt } from '../utils/format';
 import type { TaobaoStringKey } from '../res/strings';
+import { useDraftField } from '../working';
 
 const SERVICE_ITEM_KEYS: { nameKey: TaobaoStringKey; descKey: TaobaoStringKey }[] = [
   { nameKey: 'serviceReturnGuaranteeName', descKey: 'serviceReturnGuaranteeDesc' },
@@ -28,19 +32,23 @@ export default function OrderDetailPage() {
   const [toast, showToast] = useToast();
 
   const order = useTaobaoStore((st) => st.orders.find((o) => o.id === orderId));
-  const markOrderPaid = useTaobaoStore((st) => st.markOrderPaid);
+  const payment = useOrderPayment(false);
+  const setOrderPayMethod = useTaobaoStore(st => st.setOrderPayMethod);
+  const beginCheckout = useTaobaoStore(st => st.beginCheckout);
+  const deleteOrder = useTaobaoStore(st => st.deleteCancelledOrder);
   const confirmReceipt = useTaobaoStore((st) => st.confirmReceipt);
   const extendReceipt = useTaobaoStore((st) => st.extendReceipt);
   const buyAgain = useTaobaoStore((st) => st.buyAgain);
 
-  const [refundType, setRefundType] = useState(REFUND_TYPES[0].label);
+  const [refundType, setRefundType] = useDraftField<string>(['orders', orderId], 'refundType', REFUND_TYPES[0].label);
   const [tick, setTick] = useState(0);
 
   // 倒计时刷新(模拟时间)
   useEffect(() => {
+    if (order?.status !== 'pendingPayment' && order?.status !== 'shipped') return;
     const t = window.setInterval(() => setTick((v) => v + 1), 1000);
     return () => window.clearInterval(t);
-  }, []);
+  }, [order?.status]);
   void tick;
 
   if (!order) {
@@ -53,9 +61,14 @@ export default function OrderDetailPage() {
   }
 
   const now = TimeService.now();
+  const pending = order.status === 'pendingPayment';
+  const closed = order.status === 'cancelled';
+  const countdown = pending && order.payDeadline && order.payDeadline > now
+    ? formatCountdown(order.payDeadline - now) : '';
+  const count = order.lines.reduce((total, line) => total + line.qty, 0);
   const statusHead =
     order.status === 'pendingPayment'
-      ? { title: s.orderStatusPendingPayment, sub: order.payDeadline ? fmt(s.autoCloseCountdownFmt, { time: formatCountdown(order.payDeadline - now) }) : '' }
+      ? { title: s.orderStatusPendingPayment, sub: countdown ? fmt(s.autoCloseCountdownFmt, { time: countdown }) : '' }
       : order.status === 'pendingShip'
         ? { title: s.orderStatusPendingShip, sub: s.itemDetailGuarantee48h }
         : order.status === 'shipped'
@@ -66,17 +79,22 @@ export default function OrderDetailPage() {
 
   return (
     <div className="flex flex-col h-full bg-app-bg">
-      <TopBar title={s.orderDetailTitle} />
-
-      <div className="flex-1 overflow-y-auto px-2.5" data-scroll-container="order-detail" data-scroll-direction="vertical">
-        {/* 状态头 */}
-        <div className="mt-2 bg-gradient-to-r from-[#FF5000] to-[#FF7A45] rounded-t-xl text-white px-3 py-3">
-          <div className="text-[17px] font-bold">{statusHead.title}</div>
-          {statusHead.sub && <div className="text-[12px] opacity-90 mt-0.5">{statusHead.sub}</div>}
+      <TopBar title={closed ? (
+        <div className="leading-tight">{s.orderStatusCancelled}
+          <div className="text-[12px] font-normal mt-0.5">{order.cancelReason}</div>
         </div>
+      ) : pending && !countdown ? s.orderStatusPendingPayment : s.orderDetailTitle} />
+
+      <div className="flex-1 overflow-y-auto px-2.5 pb-3" data-scroll-container="order-detail" data-scroll-direction="vertical">
+        {!closed && (!pending || countdown) && (
+          <div className="mt-2 bg-gradient-to-r from-[#FF5000] to-[#FF7A45] rounded-t-xl text-white px-3 py-3">
+            <div className="text-[17px] font-bold">{statusHead.title}</div>
+            {statusHead.sub && <div className="text-[12px] opacity-90 mt-0.5">{statusHead.sub}</div>}
+          </div>
+        )}
 
         {/* 物流摘要 + 地址 */}
-        <div className="bg-app-surface px-3 py-2.5">
+        <div className={`bg-app-surface px-3 py-2.5 ${closed || (pending && !countdown) ? 'mt-2 rounded-t-xl' : ''}`}>
           {order.status === 'shipped' || order.status === 'completed' ? (
             <div
               {...bindTap('orders.logistics-open', { params: { orderId: order.id } })}
@@ -100,6 +118,12 @@ export default function OrderDetailPage() {
                 <span className="ml-1 text-[10px] border border-[#CCCCCC] rounded px-0.5">{s.numberProtectedLabel}</span>
               </div>
             </div>
+            {pending && (
+              <button {...bindTap('orderDetail.address.change', { params: { orderId } })}
+                className="shrink-0 self-center border border-[#ff6000] text-[#ff5600] bg-app-surface text-xs rounded-full px-2.5 py-1.5 cursor-pointer">
+                {s.changeOrderAddress}
+              </button>
+            )}
           </div>
         </div>
 
@@ -158,14 +182,17 @@ export default function OrderDetailPage() {
 
         {/* 金额 */}
         <div className="bg-app-surface rounded-xl mt-2 px-3 py-1">
-          <KV k={fmt(s.itemTotalFmt, { count: order.lines.length })} v={`¥${order.itemTotal}`} />
+          <KV k={fmt(s.itemTotalFmt, { count })} v={`¥${order.itemTotal}`} />
           {order.shopDiscount > 0 && <KV k={s.shopDiscountLabel} v={`-¥${order.shopDiscount}`} red />}
           <KV k={s.shippingFeeLabel} v={`¥${order.shippingFee}`} />
           <div className="flex justify-between py-2.5 text-[13px]">
-            <span className="font-semibold">{order.status === 'pendingPayment' ? s.needToPayLabel : s.paidAmountLabel}</span>
+            <span className="font-semibold">{pending ? s.needToPayLabel : closed ? s.amountDue : s.paidAmountLabel}</span>
             <Price value={order.paidAmount} size="m" />
           </div>
         </div>
+
+        {pending && <PaymentMethods method={order.payMethod ?? '支付宝'} orderId={orderId}
+          onSelect={method => setOrderPayMethod(orderId, method)} />}
 
         {/* 订单信息 */}
         <div className="bg-app-surface rounded-xl mt-2 px-3 py-1">
@@ -183,7 +210,8 @@ export default function OrderDetailPage() {
               {s.copyLabel}
             </button>
           </div>
-          {order.payMethod && <KV k={s.payMethodLabel} v={order.payMethod} />}
+          {order.paidAt && order.payMethod && <KV k={s.payMethodLabel} v={order.payMethod} />}
+          {order.cancelledAt && <KV k={s.closedAtLabel} v={formatDateTime(order.cancelledAt)} />}
           <KV k={s.transactionSnapshotLabel} v={s.transactionSnapshotDesc} />
           <KV k={s.createdAtLabel} v={formatDateTime(order.createdAt)} />
           {order.paidAt && <KV k={s.paidAtLabel} v={formatDateTime(order.paidAt)} />}
@@ -212,16 +240,48 @@ export default function OrderDetailPage() {
 
       {/* 底部操作栏 */}
       <div className="shrink-0 bg-app-surface border-t border-app-border flex items-center justify-end px-3 py-2 gap-2">
-        {order.status === 'pendingPayment' && (
+        {pending && (
           <>
-            <span className="mr-auto text-[13px]">{s.cartTotalLabel} <Price value={order.paidAmount} size="m" /></span>
+            <button {...bindTap({ kind: 'action', id: 'orderDetail.cancel.open' }, {
+              params: { orderId }, onTrigger: () => openPanel('cancel'),
+            })}
+              className="shrink-0 flex flex-col items-center gap-0.5 px-2 text-[11px] text-app-text-muted bg-transparent border-none cursor-pointer">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+                <path d="M10 20H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6M14 14l7 7m0-7-7 7" />
+              </svg>
+              {s.cancelLabel}
+            </button>
+            <div className="flex-1 text-right leading-tight text-[13px]">
+              <div><span className="text-[11px] text-app-text-muted mr-1">{fmt(s.totalItemsCountFmt, { count })}</span>
+                {s.cartTotalLabel} <Price value={order.paidAmount} size="m" /></div>
+              {order.shopDiscount > 0 && <div className="text-[#ff6000] text-xs mt-1">{s.shopDiscountLabel} -¥{order.shopDiscount}</div>}
+            </div>
             <button
-              {...bindTap({ kind: 'action', id: 'orderDetail.pay.open' }, { onTrigger: () => openPanel('pay') })}
-              className="rounded-full bg-gradient-to-r from-[#FF7A00] to-[#FF2000] text-white text-[14px] px-5 py-2.5 border-none cursor-pointer"
+              {...bindTap({ kind: 'action', id: 'orderDetail.pay.open' }, {
+                params: { orderId }, onTrigger: () => payment.start(orderId, () => openPanel('pay')),
+              })}
+              className="shrink-0 min-w-[108px] h-11 rounded-lg bg-gradient-to-r from-[#FF7900] to-[#FF5000] text-white px-3 leading-tight border-none cursor-pointer"
             >
-              {s.continuePaymentLabel} {order.payDeadline ? fmt(s.remainingTimeFmt, { time: formatCountdown(order.payDeadline - now) }) : ''}
+              <span className="block text-[15px] font-semibold">{s.continuePaymentLabel}</span>
+              {countdown && <span className="block text-[11px]">{fmt(s.remainingTimeFmt, { time: countdown })}</span>}
             </button>
           </>
+        )}
+        {closed && (
+          <div className="w-full flex gap-2 text-[13px] font-medium">
+            <button className="flex-1 h-10 bg-app-bg rounded-lg border-none text-app-text cursor-pointer"
+              {...bindTap({ kind: 'action', id: 'orderDetail.delete.open' }, { onTrigger: () => openPanel('delete') })}>
+              {s.deleteClosedOrder}
+            </button>
+            <button className="flex-1 h-10 bg-app-bg rounded-lg border-none text-app-text cursor-pointer"
+              {...bindTap({ kind: 'action', id: 'orderDetail.order.buyAgain' }, {
+                params: { orderId }, onTrigger: () => { buyAgain(orderId); showToast(s.addedToCartToast); },
+              })}>{s.addToCart}</button>
+            <button className="flex-1 h-10 bg-[#ff6000] rounded-lg border-none text-white cursor-pointer"
+              {...bindTap('orderDetail.reorder', {
+                beforeTrigger: () => beginCheckout({ shopId: order.shopId, lines: order.lines, source: 'buyNow' }),
+              })}>{s.buyAgainLabel}</button>
+          </div>
         )}
         {order.status === 'shipped' && (
           <>
@@ -271,6 +331,22 @@ export default function OrderDetailPage() {
           </>
         )}
       </div>
+
+      {pending && panel === 'cancel' && (
+        <OrderCancellation orderId={orderId} onCancelled={() => showToast(s.cancelOrderSuccess)} />
+      )}
+      {closed && panel === 'delete' && (
+        <BottomSheet title={s.deleteClosedOrder} onClose={() => back()}>
+          <div className="px-4 text-center text-sm py-3">{s.deleteOrderPrompt}</div>
+          <div className="flex gap-2 px-4 py-2 text-sm">
+            <button className="flex-1 h-10 rounded-lg bg-app-bg text-app-text border-none cursor-pointer" onClick={() => back()}>{s.cancelLabel}</button>
+            <button className="flex-1 h-10 rounded-lg bg-[#ff6000] text-white border-none cursor-pointer"
+              {...bindTap({ kind: 'action', id: 'orderDetail.delete.confirm' }, {
+                params: { orderId }, onTrigger: () => { deleteOrder(orderId); back(2); },
+              })}>{s.deleteLabel}</button>
+          </div>
+        </BottomSheet>
+      )}
 
       {/* 售后类型弹层 */}
       {panel === 'refundType' && (
@@ -327,13 +403,11 @@ export default function OrderDetailPage() {
       )}
 
       {/* 继续付款弹层 */}
-      {panel === 'pay' && (
+      {pending && panel === 'pay' && (
         <PayPanel
           amount={order.paidAmount}
-          onSuccess={() => {
-            markOrderPaid(order.id);
-            go('pay.success-open', { orderId: order.id });
-          }}
+          method={order.payMethod ?? '支付宝'}
+          onSuccess={() => payment.finish(orderId)}
           onClose={() => back()}
         />
       )}

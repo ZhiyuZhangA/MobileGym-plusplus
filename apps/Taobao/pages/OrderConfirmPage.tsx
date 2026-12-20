@@ -6,19 +6,8 @@ import { TopBar, Img, Price, ShopBadge, usePanel } from '../components/ui';
 import { PayPanel } from '../components/PayPanel';
 import { IcArrowRight } from '../res/icons';
 import { formatMoney, fmt } from '../utils/format';
-import type { TaobaoStringKey } from '../res/strings';
-import type { ActivityResult } from '@/os/types/manifest';
-
-/**
- * PAY_METHODS 的 value 与 bench_env(checkout.payMethod)强绑定,保持中文原值;
- * 展示文案通过 labelKey 转换,详见 res/strings.ts。
- */
-const PAY_METHOD_KEYS: { value: string; labelKey: TaobaoStringKey }[] = [
-  { value: '支付宝', labelKey: 'payAlipay' },
-  { value: '分期付款', labelKey: 'payInstallment' },
-  { value: '花呗分期', labelKey: 'payHuabeiInstallment' },
-  { value: '找朋友帮忙付', labelKey: 'payAskFriend' },
-];
+import { PaymentMethods } from '../components/PaymentMethods';
+import { useOrderPayment } from '../hooks/useOrderPayment';
 
 /**
  * 确认订单(spec: order.confirm + order.payPanel)
@@ -27,9 +16,9 @@ const PAY_METHOD_KEYS: { value: string; labelKey: TaobaoStringKey }[] = [
  * - 弹层关闭 → 订单留在待付款;输满6位 → 待发货 + 支付成功页
  */
 export default function OrderConfirmPage() {
-  const { bindTap, go, back } = useTaobaoGestures();
+  const { bindTap, back } = useTaobaoGestures();
   const s = useStrings();
-  const { value: panel, open: openPanel } = usePanel();
+  const { value: panel, open: openPanel, searchParams } = usePanel();
 
   const checkout = useTaobaoStore((st) => st.checkout);
   const addresses = useTaobaoStore((st) => st.addresses);
@@ -37,10 +26,10 @@ export default function OrderConfirmPage() {
   const setCheckoutPayMethod = useTaobaoStore((st) => st.setCheckoutPayMethod);
   const setCheckoutNote = useTaobaoStore((st) => st.setCheckoutNote);
   const createOrder = useTaobaoStore((st) => st.createOrder);
-  const markOrderPaid = useTaobaoStore((st) => st.markOrderPaid);
-
-  // 支付弹层打开后,订单已创建:取最近一笔待付款
-  const pendingOrder = orders.find((o) => o.status === 'pendingPayment');
+  const payment = useOrderPayment(true);
+  const panelOrder = searchParams.get('order');
+  const pendingOrder = orders.find(o => o.id === panelOrder && o.status === 'pendingPayment')
+    ?? (!panelOrder ? orders.find(o => o.status === 'pendingPayment') : undefined);
 
   if (!checkout && panel !== 'pay') {
     return (
@@ -132,28 +121,7 @@ export default function OrderConfirmPage() {
           </div>
         </div>
 
-        {/* 支付方式 */}
-        <div className="bg-app-surface rounded-xl mt-2 px-3 py-1 mb-3">
-          {PAY_METHOD_KEYS.map((m) => (
-            <button
-              key={m.value}
-              {...bindTap({ kind: 'action', id: 'orderConfirm.payMethod.select.option' }, {
-                params: { method: m.value },
-                onTrigger: () => setCheckoutPayMethod(m.value),
-              })}
-              className="w-full flex items-center justify-between h-10 bg-transparent border-none cursor-pointer"
-            >
-              <span className="text-[13px] flex items-center gap-1.5">
-                {m.value === '支付宝' && <span className="text-[#1677FF]">支</span>}
-                {s[m.labelKey]}
-                {m.value === '分期付款' && <span className="text-[10px] text-[#FF5000] bg-[#FFF1E8] rounded px-1">{s.installmentSubsidyText}</span>}
-              </span>
-              <span className={`w-4.5 h-4.5 w-5 h-5 rounded-full border text-[12px] leading-4 text-center ${
-                payMethod === m.value ? 'bg-[#FF5000] border-[#FF5000] text-white' : 'border-[#CCCCCC] text-transparent'
-              }`}>✓</span>
-            </button>
-          ))}
-        </div>
+        <PaymentMethods method={payMethod} onSelect={setCheckoutPayMethod} />
       </div>
 
       {/* 底部支付栏 */}
@@ -166,33 +134,7 @@ export default function OrderConfirmPage() {
               const orderId = createOrder();
               if (!orderId) return;
 
-              // 支付宝：跨 app startActivityForResult → 支付宝收银台（抄 12306 路径）
-              if (payMethod === '支付宝') {
-                const launched = window.__OS__?.startActivityForResult?.(
-                  'alipay',
-                  {
-                    action: 'ACTION_PAY',
-                    scheme: 'alipays',
-                    data: {
-                      amount: itemTotal,
-                      orderId,
-                      merchantName: '淘宝',
-                      subject: s.orderConfirmTitle,
-                    },
-                  },
-                  (result: ActivityResult) => {
-                    if (result.resultCode === 'OK') {
-                      markOrderPaid(orderId);
-                      go('pay.success-open', { orderId });
-                    }
-                    // CANCELED / FAILED：订单留在待付款，与本地弹层关闭语义一致
-                  },
-                );
-                if (launched) return;
-              }
-
-              // 其他支付方式 / 支付宝未启动成功：回落本地密码弹层
-              openPanel('pay');
+              payment.start(orderId, () => openPanel('pay', { order: orderId }));
             },
           })}
           className="rounded-full bg-gradient-to-r from-[#FF7A00] to-[#FF2000] text-white text-[15px] font-medium px-6 py-2.5 border-none cursor-pointer"
@@ -205,10 +147,8 @@ export default function OrderConfirmPage() {
       {panel === 'pay' && pendingOrder && (
         <PayPanel
           amount={payAmount}
-          onSuccess={() => {
-            markOrderPaid(pendingOrder.id);
-            go('pay.success-open', { orderId: pendingOrder.id });
-          }}
+          method={pendingOrder.payMethod ?? payMethod}
+          onSuccess={() => payment.finish(pendingOrder.id)}
           onClose={() => back()}
         />
       )}

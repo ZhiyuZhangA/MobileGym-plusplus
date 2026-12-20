@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
@@ -8,6 +8,8 @@ import { TopBar, Img, useToast } from '../components/ui';
 import { fmt } from '../utils/format';
 import { IcImagePlus } from '../res/icons';
 import { pickImages } from '@/os/albumBridge';
+import { commitDraft, useDraftField } from '../working';
+import { AsyncFsImage } from '@/os/components/AsyncFsImage';
 
 const SUGGEST_TAG_KEYS: TaobaoStringKey[] = ['tagCute', 'tagSmooth', 'tagGoodQuality', 'tagGoodSound', 'tagFastLogistics'];
 
@@ -20,9 +22,9 @@ export default function ReviewWritePage() {
 
   const order = useTaobaoStore((st) => st.orders.find((o) => o.id === orderId));
   const submitReview = useTaobaoStore((st) => st.submitReview);
-  const [content, setContent] = useState('');
-  const [isPublic, setIsPublic] = useState(true);
-  const [images, setImages] = useState<string[]>([]);
+  const [content, setContent] = useDraftField(['myReviews', orderId], 'content', '');
+  const [isPublic, setIsPublic] = useDraftField(['myReviews', orderId], 'isPublic', true);
+  const [images, setImages] = useDraftField<string[]>(['myReviews', orderId], 'images', []);
 
   if (!order) {
     return (
@@ -88,8 +90,8 @@ export default function ReviewWritePage() {
         />
 
         <div className="flex flex-wrap gap-2 mt-2">
-          {images.map((src) => (
-            <Img key={src} src={src} className="w-20 h-20 rounded-lg object-cover" />
+          {images.map((path) => (
+            <AsyncFsImage key={path} path={path} className="w-20 h-20 rounded-lg object-cover" />
           ))}
           {images.length < 9 && (
             <button
@@ -98,7 +100,7 @@ export default function ReviewWritePage() {
                 onTrigger: () => {
                   void pickImages({ multiple: true, maxSelect: 9 - images.length }).then((r) => {
                     if (r.cancelled || !r.selected.length) return;
-                    setImages((prev) => [...prev, ...r.selected.map((x) => x.uri)].slice(0, 9));
+                    setImages((prev) => [...prev, ...r.selected.map((x) => x.path)].slice(0, 9));
                   });
                 },
               })}
@@ -124,7 +126,7 @@ export default function ReviewWritePage() {
           {...bindTap({ kind: 'action', id: 'review.form.submit' }, {
             onTrigger: () => {
               if (!content.trim()) { showToast(s.writeSomethingToast); return; }
-              submitReview(order.id, order.lines[0].itemId, content.trim());
+              commitDraft(['myReviews', order.id], () => submitReview(order.id, order.lines[0].itemId, content.trim()));
               showToast(s.publishSuccessToast);
               window.setTimeout(() => back(), 500);
             },

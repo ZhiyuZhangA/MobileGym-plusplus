@@ -48,6 +48,9 @@ import {
   buildSimState,
 } from './simState';
 import { runAppDataLoaderModule } from './appDataLoaderReady';
+import { refreshData } from './backend';
+import { backendWritten, stopBackendWrites } from './backendClient';
+import { pageRestored } from './backendPage';
 import { installHandTrace } from './handTrace';
 
 /** 预加载所有 App 的 state.ts（eager: 打进主 bundle，页面加载即执行 createAppStore 副作用） */
@@ -637,6 +640,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   useEffect(() => {
     const _resetStateCore = async () => {
+      stopBackendWrites();
       // 顺序很关键 — 解释见 createAppStore.ts:resetAllAppStores 注释。
       //   0) beginPersistReset: 翻开 reset gate。即便有 effect 在后续异步窗口触发
       //      setState 排进 pending, 之后 page.goto 触发的 beforeunload → flushAll
@@ -706,10 +710,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
         TaskManager.goHome();
       },
+      /** 从后端重新读取状态,覆盖前端;不传 appIds 则刷新全部已接入的 App */
+      refreshData,
+      backendWritten,
       preloadAllAppStores: async () => { /* no-op: eager loaded */ },
       /** 定向预加载指定 app 的 state.ts — no-op: eager loaded */
       preloadAppStores: async (_appIds: string[]) => { /* no-op: eager loaded */ },
       waitForData: async (appIds?: string[]) => {
+        await pageRestored;
         const all = !appIds || appIds.length === 0;
         const has = (id: string) => all || appIds!.includes(id);
 

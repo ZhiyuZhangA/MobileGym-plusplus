@@ -154,6 +154,10 @@ interface SimApi {
   /** 定向预加载指定 app 的 state 模块 */
   preloadAppStores(appIds: string[]): Promise<void>;
   waitForData(appIds?: string[]): Promise<void>;
+  /** 从后端重新读取状态并覆盖前端（需网址带 ?phone=）；不传 appIds 则刷新全部已接入的 App */
+  refreshData(appIds?: string[]): Promise<void>;
+  /** 等手机里的变化全部写到后端；有没写成功的就抛错。harness 在记录每一步之前调用 */
+  backendWritten(): Promise<void>;
   getState(): { os: Record<string, unknown>; apps: Record<string, unknown> };
   listAppIds(): string[];
   resolveApp(name: string): string | null;

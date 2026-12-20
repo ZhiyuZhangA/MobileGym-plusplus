@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
@@ -9,6 +9,8 @@ import { formatMoney, fmt } from '../utils/format';
 import type { TbCartItem } from '../types';
 import type { TaobaoStringKey } from '../res/strings';
 import { sharePlainText } from '@/os/shareBridge';
+import { useDraftField } from '../working';
+import { usePageState } from '@/os/hooks/usePageState';
 
 /**
  * 购物车(spec: cart.main + sharePanel + pricePanel)
@@ -38,9 +40,9 @@ export default function CartPage() {
   const setPriceAlert = useTaobaoStore((s) => s.setPriceAlert);
   const beginCheckout = useTaobaoStore((s) => s.beginCheckout);
 
-  const [manageChecked, setManageChecked] = useState<string[]>([]);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [cartQuery, setCartQuery] = useState('');
+  const [manageChecked, setManageChecked] = useDraftField<string[]>(['cart'], 'manageChecked', []);
+  const [searchOpen, setSearchOpen] = usePageState('searchOpen', false);
+  const [cartQuery, setCartQuery] = useDraftField(['cart'], 'cartQuery', '');
 
   const itemOf = (c: TbCartItem) => items.find((i) => i.id === c.itemId);
   const groups = useMemo(() => {

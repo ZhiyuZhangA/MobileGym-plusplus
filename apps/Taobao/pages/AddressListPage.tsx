@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
@@ -6,6 +6,7 @@ import { useStrings } from '../hooks/useStrings';
 import { TopBar, EmptyState } from '../components/ui';
 import { IcSearch, IcEdit } from '../res/icons';
 import type { TbAddress } from '../types';
+import { usePageState } from '@/os/hooks/usePageState';
 
 /**
  * 收货地址(spec: address.list,IMG_8733)
@@ -16,13 +17,15 @@ export default function AddressListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectMode = searchParams.get('mode') === 'select';
   const manage = searchParams.get('manage') === '1';
-  const { bindTap, go } = useTaobaoGestures();
+  const orderId = searchParams.get('orderId');
+  const { bindTap, back } = useTaobaoGestures();
   const s = useStrings();
 
   const addresses = useTaobaoStore((st) => st.addresses);
   const setDefaultAddress = useTaobaoStore((st) => st.setDefaultAddress);
   const setCheckoutAddress = useTaobaoStore((st) => st.setCheckoutAddress);
-  const [confirming, setConfirming] = useState<TbAddress | null>(null);
+  const setOrderAddress = useTaobaoStore(st => st.setOrderAddress);
+  const [confirming, setConfirming] = usePageState<TbAddress | null>('confirming', null);
 
   const toggleManage = () =>
     setSearchParams((p) => {
@@ -127,9 +130,13 @@ export default function AddressListPage() {
                 {s.cancelLabel}
               </button>
               <button
-                {...bindTap('address.select.confirm', {
+                {...(orderId ? bindTap({ kind: 'action', id: 'address.order.confirm' }, {
+                  params: { orderId, addressId: confirming.id },
+                  onTrigger: () => { setOrderAddress(orderId, confirming.id); back(); },
+                }) : bindTap('address.select.confirm', {
                   beforeTrigger: () => setCheckoutAddress(confirming.id),
-                })}
+                  onTrigger: () => back(),
+                }))}
                 className="flex-1 h-10 rounded-full bg-gradient-to-r from-[#FF9402] to-[#FF5000] text-white text-[14px] border-none cursor-pointer"
               >
                 {s.okLabel}

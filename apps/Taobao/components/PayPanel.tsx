@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { Price } from './ui';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import type { TaobaoStringKey } from '../res/strings';
 import { PayPinCapture } from '@/os/components/PayPinCapture';
+import { usePageState } from '@/os/hooks/usePageState';
 
 const CHANNEL_KEYS: TaobaoStringKey[] = ['payChannelBankCard', 'payChannelHuabei', 'payChannelFamilyCard'];
 
@@ -12,16 +13,17 @@ const CHANNEL_KEYS: TaobaoStringKey[] = ['payChannelBankCard', 'payChannelHuabei
  * 输满 6 位 → onSuccess;关闭 → onClose(订单留在待付款,spec judge)。
  */
 export function PayPanel({
-  amount, onSuccess, onClose,
+  amount, method, onSuccess, onClose,
 }: {
   amount: number;
+  method: string;
   onSuccess: () => void;
   onClose: () => void;
 }) {
   const { bindTap } = useTaobaoGestures();
   const s = useStrings();
-  const [digits, setDigits] = useState('');
-  const [channel, setChannel] = useState(0);
+  const [digits, setDigits] = usePageState('payDigits', '');
+  const [channel, setChannel] = usePageState('payChannel', 0);
   const channels = CHANNEL_KEYS.map((k) => s[k]);
   const doneRef = useRef(false);
 
@@ -50,7 +52,7 @@ export function PayPanel({
           </button>
           <div className="text-[15px] font-semibold">{s.enterPayPasswordTitle}</div>
           <div className="mt-2"><Price value={amount} size="l" /></div>
-          <div className="text-[11px] text-[#00B578] mt-1">{s.payGreenEnergyText}</div>
+          <div className="text-[13px] text-app-text-muted mt-1">{method}</div>
         </div>
 
         {/* 渠道 */}

@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { ADDRESS_TAGS } from '../constants';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import { TopBar, Img, BottomSheet, usePanel, useToast } from '../components/ui';
+import { usePageState } from '@/os/hooks/usePageState';
+import { commitDraft, useDraftField } from '../working';
 
 const MAP_SRC = '/@app-assets/Taobao/misc/map.svg';
 
@@ -41,13 +43,15 @@ export default function AddressEditPage() {
   const saveAddress = useTaobaoStore((st) => st.saveAddress);
   const existing = addresses.find((a) => a.id === editId);
 
-  const [region, setRegion] = useState(existing?.region ?? '');
-  const [detail, setDetail] = useState(existing?.detail ?? '');
-  const [name, setName] = useState(existing?.name ?? '');
-  const [phone, setPhone] = useState(existing?.phone ?? '');
-  const [tag, setTag] = useState<string | null>(existing?.tag ?? null);
-  const [prov, setProv] = useState('江苏省');
-  const [city, setCity] = useState('无锡市');
+  const draftId = existing?.id ?? 'new';
+  const scope = ['addresses', draftId];
+  const [region, setRegion] = useDraftField(scope, 'region', existing?.region ?? '');
+  const [detail, setDetail] = useDraftField(scope, 'detail', existing?.detail ?? '');
+  const [name, setName] = useDraftField(scope, 'name', existing?.name ?? '');
+  const [phone, setPhone] = useDraftField(scope, 'phone', existing?.phone ?? '');
+  const [tag, setTag] = useDraftField<string | null>(scope, 'tag', existing?.tag ?? null);
+  const [prov, setProv] = usePageState('prov', '江苏省');
+  const [city, setCity] = usePageState('city', '无锡市');
 
   const canSave = region && detail.trim() && name.trim() && /^1\d{10}$/.test(phone);
 
@@ -145,11 +149,12 @@ export default function AddressEditPage() {
         <button
           {...bindTap('address.save', {
             preventDefault: !canSave,
+            onTrigger: searchParams.get('mode') === 'select' ? () => back() : undefined,
             beforeTrigger: () => {
-              saveAddress({
+              commitDraft(scope, () => saveAddress({
                 id: existing?.id, name: name.trim(), phone, region, detail: detail.trim(),
                 tag, isDefault: existing?.isDefault ?? false,
-              });
+              }));
             },
           })}
           disabled={!canSave}

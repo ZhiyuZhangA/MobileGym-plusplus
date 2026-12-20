@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import type { TaobaoStringKey } from '../res/strings';
 import { TopBar, EmptyState } from '../components/ui';
 import { fmt } from '../utils/format';
+import { usePageState } from '@/os/hooks/usePageState';
 
 const ASSET_TAB_KEYS: TaobaoStringKey[] = ['assetCoupon', 'assetRedPacket', 'assetCard', 'assetRecharge', 'assetShopBenefits'];
 // id 与 SCOPE_TABS(与 bench_env 判题/数据 scope 字段绑定)保持中文,labelKey 仅用于展示
@@ -23,7 +24,7 @@ export default function CouponsPage() {
   const s = useStrings();
   const coupons = useTaobaoStore((st) => st.coupons);
   const user = useTaobaoStore((st) => st.user);
-  const [scope, setScope] = useState('全部');
+  const [scope, setScope] = usePageState('scope', '全部');
 
   const shown = coupons.filter((c) => !c.used && (scope === '全部' || c.scope === scope));
 

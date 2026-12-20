@@ -8,6 +8,8 @@ import { IcTabCart, IcShare, IcShop, IcService, IcHeart } from '../res/icons';
 import { formatMoney, fmt } from '../utils/format';
 import { sharePlainText } from '@/os/shareBridge';
 import type { TaobaoStringKey } from '../res/strings';
+import { commitDraft, useDraftField } from '../working';
+import { usePageState } from '@/os/hooks/usePageState';
 
 export default function ItemDetailPage() {
   const { itemId = '' } = useParams();
@@ -29,11 +31,21 @@ export default function ItemDetailPage() {
   const addToCart = useTaobaoStore((s) => s.addToCart);
   const beginCheckout = useTaobaoStore((s) => s.beginCheckout);
 
-  const [selected, setSelected] = useState<Record<string, string>>({});
-  const [qty, setQty] = useState(1);
-  const [reviewTag, setReviewTag] = useState(s.reviewTagAll);
+  const [selected, setSelected] = useDraftField<Record<string, string>>(['items', itemId], 'selected', {});
+  const [qty, setQty] = useDraftField(['items', itemId], 'qty', 1);
+  const [reviewTag, setReviewTag] = usePageState<string>('reviewTag', s.reviewTagAll);
   const [galleryIdx, setGalleryIdx] = useState(0);
   const [toast, showToast] = useToast();
+
+  // The detail page stays mounted when the SKU panel closes.
+  const lastPanel = React.useRef(panel);
+  useEffect(() => {
+    if (lastPanel.current === 'sku' && panel !== 'sku') {
+      setQty(1);
+      setSelected({});
+    }
+    lastPanel.current = panel;
+  }, [panel, setQty, setSelected]);
 
   useEffect(() => {
     if (itemId) recordFootprint(itemId);
@@ -57,7 +69,7 @@ export default function ItemDetailPage() {
 
   const confirmSku = () => {
     if (skuMode === 'cart') {
-      addToCart(item.id, skuDesc, qty);
+      commitDraft(['items', item.id], () => addToCart(item.id, skuDesc, qty));
       back();
       showToast(s.addedToCartToast);
     } else {
@@ -292,11 +304,11 @@ export default function ItemDetailPage() {
               {...(skuMode === 'cart'
                 ? bindTap({ kind: 'action', id: 'sku.addToCart.confirm' }, { onTrigger: confirmSku })
                 : bindTap('sku.buyNow.confirm', { beforeTrigger: () => {
-                    beginCheckout({
+                    commitDraft(['items', item.id], () => beginCheckout({
                       lines: [{ itemId: item.id, title: item.title, image: item.image, skuDesc, price: item.price, qty }],
                       shopId: item.shopId,
                       source: 'buyNow',
-                    });
+                    }));
                   } }))}
               className={`w-full h-11 rounded-full text-white text-[15px] font-medium border-none cursor-pointer mt-5 mb-2 ${
                 skuMode === 'cart'

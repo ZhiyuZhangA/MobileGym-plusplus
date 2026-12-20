@@ -77,6 +77,19 @@ function TaobaoNavigationHandler() {
 
   useAppNavigationHandler(manifest.id, {
     onBack: handleBackPress,
+    // Old snapshots lack navigation history. Both address editors open from
+    // the address list, but the original entry point beyond it is unknown.
+    legacyBackStack: route => {
+      const [path, query] = route.split('?');
+      if (path !== '/me/address/edit') return;
+      const stack = ['/me', '/me/address'];
+      const params = new URLSearchParams(query);
+      if (params.get('region') === 'open') {
+        params.delete('region');
+        stack.push(params.size ? path + '?' + params : path);
+      }
+      return stack;
+    },
     onNavigate: (path, navigateToPath) => {
       navigateToPath(path.startsWith('/') ? path : `/${path}`);
     },

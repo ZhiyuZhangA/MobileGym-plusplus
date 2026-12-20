@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import { TopBar, Img, EmptyState, useToast } from '../components/ui';
 import { fmt } from '../utils/format';
+import { usePageState } from '@/os/hooks/usePageState';
 
 type ReviewTab = 'pending' | 'append' | 'done';
 
@@ -14,7 +15,7 @@ export default function ReviewCenterPage() {
   const orders = useTaobaoStore((st) => st.orders);
   const myReviews = useTaobaoStore((st) => st.myReviews);
   const items = useTaobaoStore((st) => st.items);
-  const [tab, setTab] = useState<ReviewTab>('pending');
+  const [tab, setTab] = usePageState<ReviewTab>('tab', 'pending');
   const [toast, showToast] = useToast();
 
   const pending = orders.filter((o) => o.status === 'completed' && !o.reviewed);

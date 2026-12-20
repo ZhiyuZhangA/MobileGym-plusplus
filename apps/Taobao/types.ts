@@ -98,6 +98,7 @@ export interface TbOrderLine {
 }
 
 export type TbOrderStatus =
+  | 'cancelled'
   | 'pendingPayment'
   | 'pendingShip'
   | 'shipped'
@@ -122,6 +123,9 @@ export interface TbOrder {
   shippingFee: number;
   paidAmount: number;
   status: TbOrderStatus;
+  cancelReason?: string;
+  cancelledAt?: number;
+  addressId?: string;
   addressSnapshot: { name: string; phone: string; full: string };
   payMethod: string | null;
   createdAt: number;
@@ -263,7 +267,11 @@ export interface TaobaoActions {
   /** 立即支付:创建待付款订单,返回 orderId */
   createOrder: () => string;
   /** 支付完成:待付款 → 待发货 */
-  markOrderPaid: (orderId: string) => void;
+  markOrderPaid: (orderId: string, fromCheckout?: boolean) => boolean;
+  setOrderPayMethod: (orderId: string, method: string) => void;
+  setOrderAddress: (orderId: string, addressId: string) => void;
+  cancelOrder: (orderId: string, reason: string) => void;
+  deleteCancelledOrder: (orderId: string) => void;
   // 订单
   confirmReceipt: (orderId: string) => void;
   extendReceipt: (orderId: string) => void;

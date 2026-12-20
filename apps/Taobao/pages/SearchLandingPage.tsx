@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import { IcNavBack, IcCamera, IcDelete, IcClose } from '../res/icons';
+import { commitDraft, useDraftField } from '../working';
+import { usePageState } from '@/os/hooks/usePageState';
 
 /**
  * 搜索中间页 + 联想态(spec: search.landing / search.suggest)
@@ -17,11 +19,12 @@ export default function SearchLandingPage() {
   const discover = useTaobaoStore((st) => st.searchDiscover);
   const hot = useTaobaoStore((st) => st.hotSearch);
   const items = useTaobaoStore((st) => st.items);
-  const submitSearch = useTaobaoStore((st) => st.submitSearch);
+  const saveSearch = useTaobaoStore((st) => st.submitSearch);
+  const submitSearch = (word: string) => commitDraft(['search'], () => saveSearch(word));
   const removeSearchHistory = useTaobaoStore((st) => st.removeSearchHistory);
   const [, setSearchParams] = useSearchParams();
-  const [q, setQ] = useState('');
-  const [deleteMode, setDeleteMode] = useState(false);
+  const [q, setQ] = useDraftField(['search'], 'q', '');
+  const [deleteMode, setDeleteMode] = usePageState('deleteMode', false);
 
   // 联想态是声明的 uiState(taobao.search.suggest,q='*'),输入同步到 URL(replace,不污染历史)
   const updateQuery = (v: string) => {

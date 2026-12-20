@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
@@ -7,6 +7,7 @@ import { TopBar, Img, Price, ShopBadge, usePanel, useToast } from '../components
 import { fmt } from '../utils/format';
 import type { TaobaoStringKey } from '../res/strings';
 import { IcMore, IcSearch } from '../res/icons';
+import { useDraftField } from '../working';
 
 const SHOP_TAB_KEYS = [
   { id: 'home', labelKey: 'shopTabHome' },
@@ -30,8 +31,8 @@ export default function ShopPage() {
   const { bindTap, back } = useTaobaoGestures();
   const s = useStrings();
   const [toast, showToast] = useToast();
-  const [shopQuery, setShopQuery] = useState('');
-  const [itemSort, setItemSort] = useState<'default' | 'sales' | 'new' | 'price'>('default');
+  const [shopQuery, setShopQuery] = useDraftField(['shops', shopId], 'shopQuery', '');
+  const [itemSort, setItemSort] = useDraftField<'default' | 'sales' | 'new' | 'price'>(['shops', shopId], 'itemSort', 'default');
 
   const shop = useTaobaoStore((st) => st.shops.find((x) => x.id === shopId));
   const allItems = useTaobaoStore((st) => st.items);

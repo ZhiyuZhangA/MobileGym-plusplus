@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { ORDER_TABS } from '../constants';
@@ -8,6 +8,7 @@ import { TopBar, Img, Price, ShopBadge, EmptyState, BottomSheet, usePanel, useTo
 import { ItemGrid } from '../components/ItemCard';
 import { fmt } from '../utils/format';
 import type { TbOrder, TbOrderStatus } from '../types';
+import { useDraftField } from '../working';
 
 function matchTab(o: TbOrder, tab: string): boolean {
   if (tab === 'all') return o.status !== 'refunded';
@@ -30,9 +31,10 @@ export default function OrdersPage() {
     shipped: s.orderStatusShipped,
     completed: s.orderStatusCompleted,
     refunded: s.orderStatusRefunded,
+    cancelled: s.orderStatusCancelled,
   };
   const [toast, showToast] = useToast();
-  const [orderQuery, setOrderQuery] = useState('');
+  const [orderQuery, setOrderQuery] = useDraftField(['orders'], 'orderQuery', '');
 
   const orders = useTaobaoStore((s) => s.orders);
   const refunds = useTaobaoStore((s) => s.refunds);
@@ -86,7 +88,7 @@ export default function OrdersPage() {
                 tab === t.id ? 'text-[#FF5000] font-semibold' : 'text-app-text'
               }`}
             >
-              {t.label}
+              {s[t.labelKey]}
               {tab === t.id && <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-4 h-0.5 rounded bg-[#FF5000]" />}
             </button>
           ))}
@@ -176,7 +178,7 @@ export default function OrdersPage() {
                   </div>
                 ))}
                 <div className="text-right text-[12px] mt-1.5">
-                  {s.paidAmountLabel} <Price value={o.paidAmount} size="m" />
+                  {o.status === 'pendingPayment' ? s.needToPayLabel : o.status === 'cancelled' ? s.amountDue : s.paidAmountLabel} <Price value={o.paidAmount} size="m" />
                 </div>
               </div>
               {/* 操作按钮 */}
