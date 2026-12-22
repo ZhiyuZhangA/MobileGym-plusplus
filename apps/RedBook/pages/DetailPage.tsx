@@ -1,6 +1,8 @@
 import { useRedBookStrings } from '../hooks/useRedBookStrings';
 import React, { useMemo, useState, useRef } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { commitDraft, useDraftField } from '../backend';
+import { usePageState } from '@/os/hooks/usePageState';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useRedBookStore } from '../state';
 import { useRedBookView } from '../data/view';
 import { useShallow } from 'zustand/react/shallow';
@@ -11,12 +13,16 @@ import { ShareModal } from '../components/ShareModal';
 import { formatPostTime, formatCommentTime } from '../utils/dateUtils';
 import { useRedBookGestures } from '../hooks/useRedBookGestures';
 import { UserPagePreview } from './UserPage';
+import { NoteManagement, VisibilityLabel } from '../components/NoteManagement';
 export const DetailPage: React.FC = () => {
   const s = useRedBookStrings();
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const isShareOpen = searchParams.get('modal') === 'share';
+  const modal = searchParams.get('modal');
+  const navigate = useNavigate();
+  const [writing, setWriting] = usePageState('writingComment', false);
   const { bindTap, bindBack, back, go } = useRedBookGestures();
   const { user, toggleLike, toggleCollect, followUser, addComment, toggleCommentLike, addToHistory } = useRedBookStore(useShallow(s => ({
     user: s.user,
@@ -91,11 +97,12 @@ export const DetailPage: React.FC = () => {
     }
   }, [note]);
 
-  const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [commentInput, setCommentInput] = useState('');
-  const [replyToCommentId, setReplyToCommentId] = useState<string | undefined>(undefined);
-  const [replyToUsername, setReplyToUsername] = useState<string | undefined>(undefined);
-  const [sortOrder, setSortOrder] = useState<'default' | 'latest' | 'hot'>('default');
+  const [currentImageIndex, setCurrentImageIndex] = usePageState('currentImageIndex', 0);
+  const scope = ['notes', id ?? ''];
+  const [commentInput, setCommentInput] = useDraftField(scope, 'commentInput', '');
+  const [replyToCommentId, setReplyToCommentId] = useDraftField(scope, 'replyToCommentId', '');
+  const [replyToUsername, setReplyToUsername] = usePageState<string | undefined>('replyToUsername', undefined);
+  const [sortOrder, setSortOrder] = usePageState<'default' | 'latest' | 'hot'>('sortOrder', 'default');
   const [showSortMenu, setShowSortMenu] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -222,10 +229,18 @@ export const DetailPage: React.FC = () => {
       swiperPointerState.current = null;
   };
 
+  React.useEffect(() => {
+    if (writing && note?.authorId === user.id) inputRef.current?.focus();
+  }, [writing, note?.authorId, user.id]);
+
+  if (modal === 'rewrite' && !note) {
+    return <NoteManagement modal="rewrite" />;
+  }
   if (!note) {
     return <div className="h-full w-full flex items-center justify-center">{s.note_not_found}</div>;
   }
   const hasMedia = !!note.video || !!(note.images && note.images.length > 0);
+  const mine = note.authorId === user.id;
   const textCardValue = note.content || note.title || s.write_a_post;
   const getDetailTextCardClass = (text: string) => {
     const len = (text || '').trim().length;
@@ -238,15 +253,17 @@ export const DetailPage: React.FC = () => {
 
   const handleSendComment = () => {
       if (!commentInput.trim()) return;
-      addComment(note.id, commentInput, replyToCommentId);
+      commitDraft(scope, () => addComment(note.id, commentInput.trim(), replyToCommentId || undefined));
       setCommentInput('');
-      setReplyToCommentId(undefined);
+      setReplyToCommentId('');
       setReplyToUsername(undefined);
+      setWriting(false);
       // 提交后主动让输入失焦：移动端会据此收起键盘
       inputRef.current?.blur();
   };
 
   const handleReply = (commentId: string, username: string) => {
+      if (mine) setWriting(true);
       setReplyToCommentId(commentId);
       setReplyToUsername(username);
       setCommentInput('');
@@ -307,7 +324,7 @@ export const DetailPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-            {author && (
+            {author && !mine && (
                 <button
                     className={`px-4 py-1.5 rounded-full text-[13px] font-medium transition-colors mr-1 ${
                         isFollowingAuthor
@@ -493,7 +510,7 @@ export const DetailPage: React.FC = () => {
                     </div>
                     <div
                         className="flex-1 h-[36px] bg-[#f5f5f5] rounded-full px-4 flex items-center justify-between cursor-pointer active:bg-gray-200 transition-colors"
-                        onClick={() => inputRef.current?.focus()}
+                        onClick={() => mine ? setWriting(true) : inputRef.current?.focus()}
                     >
                         <span className="text-app-text-muted text-[13px]">{s.share_your_thoughts}</span>
                         <div className="flex items-center gap-3 text-[#666]">
@@ -665,7 +682,7 @@ export const DetailPage: React.FC = () => {
                 <span>{s.replying}: <span className="text-app-text font-medium">{replyToUsername}</span></span>
                 <span
                     className="text-app-text-muted cursor-pointer px-2"
-                    {...bindTap({ kind: 'action', id: 'note.comment.reply.cancel' }, { onTrigger: () => { setReplyToCommentId(undefined); setReplyToUsername(undefined); } })}
+                    {...bindTap({ kind: 'action', id: 'note.comment.reply.cancel' }, { onTrigger: () => { setReplyToCommentId(''); setReplyToUsername(undefined); } })}
                 >
                     {s.cancel}
                 </span>
@@ -674,17 +691,23 @@ export const DetailPage: React.FC = () => {
 
         <div className="h-(--app-detail-bottom-bar-height) px-4 flex items-center justify-between">
             {/* Input Placeholder */}
-            <div className="flex-1 h-(--app-detail-bottom-bar-input-height) bg-gray-100 rounded-full px-4 flex items-center mr-4 focus-within:ring-1 ring-red-100 transition-all">
+            {mine && !writing && !commentInput ? (
+              <button aria-label="编辑和权限设置" className="flex flex-col items-start gap-0.5 text-left" onClick={() => navigate('?modal=settings')}>
+                <span className="text-[13px] font-medium"><VisibilityLabel mode={note.visibility} /></span>
+                <span className="text-xs text-app-text-muted"><span>编辑和权限设置</span><span aria-hidden> ›</span></span>
+              </button>
+            ) : <div className="flex-1 h-(--app-detail-bottom-bar-input-height) bg-gray-100 rounded-full px-4 flex items-center mr-4 focus-within:ring-1 ring-red-100 transition-all">
                 <input
                     ref={inputRef}
+                    onBlur={() => { if (mine && !commentInput) setWriting(false); }}
                     type="text"
-                    placeholder={replyToUsername ? `${s.reply} ${replyToUsername}...` : s.say_something}
+                    aria-label="评论内容" placeholder={replyToUsername ? `${s.reply} ${replyToUsername}...` : s.say_something}
                     className="bg-transparent w-full text-[15px] text-gray-900 placeholder-gray-400 focus:outline-none"
                     value={commentInput}
                     onChange={e => setCommentInput(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && handleSendComment()}
                 />
-            </div>
+            </div>}
 
             {/* Actions */}
             {commentInput.trim() ? (
@@ -693,6 +716,7 @@ export const DetailPage: React.FC = () => {
                       { kind: 'action', id: 'note.comment.submit' },
                       { params: { value: commentInput.trim(), replyToCommentId: replyToCommentId ?? '' }, onTrigger: handleSendComment },
                     )}
+                    data-keep-keyboard onPointerDown={e => e.preventDefault()}
                     className="text-app-primary font-medium text-sm px-2"
                 >
                     {s.detailpage_send}
@@ -725,15 +749,16 @@ export const DetailPage: React.FC = () => {
                         <Star size={28} fill={isCollected ? '#f6c444' : 'none'} stroke={isCollected ? '#f6c444' : '#333'} strokeWidth={1.5} className="transition-transform active:scale-125" />
                         <span className="text-[11px] text-gray-500 font-medium">{note.collections}</span>
                     </div>
-                    <div className="flex flex-col items-center gap-0.5">
+                    <button aria-label="写评论" className="flex flex-col items-center gap-0.5" onClick={() => mine ? setWriting(true) : inputRef.current?.focus()}>
                         <MessageCircle size={28} stroke="#333" strokeWidth={1.5} />
                         <span className="text-[11px] text-gray-500 font-medium">{note.comments}</span>
-                    </div>
+                    </button>
                 </div>
             )}
         </div>
       </div>
       </div>
+      {mine && modal && !isShareOpen && <NoteManagement key={note.id} note={note} modal={modal} />}
     </div>
   );
 };

@@ -3,6 +3,11 @@ import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { IcNavBack, IcMoreHorizontal, IcMic, IcAdd, IcSmile, IcTransfer } from '../res/icons';
 import { useAlipayStore } from '../state';
+import { useTransferChats } from '../hooks/useTransferChats';
+import { useActivityContext } from '@/os/ActivityContext';
+import { isRestoringPage } from '@/os/backendPage';
+import { usePageState } from '@/os/hooks/usePageState';
+import { ChatPhoto, ChatPhotos } from '@/os/components/ChatPhotos';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
 import * as TimeService from '../../../os/TimeService';
 import { useLocale } from '@/apps/Alipay/locale';
@@ -32,8 +37,8 @@ export const ChatPage: React.FC = () => {
   const isEnglish = locale === 'en';
   const [searchParams] = useSearchParams();
   const convId = searchParams.get('id') ?? '';
-  const conversations = useAlipayStore(st => st.conversations);
-  const chatHistory = useAlipayStore(st => st.chatHistory);
+  const { activityId } = useActivityContext();
+  const { conversations, chatHistory } = useTransferChats();
   const contacts = useAlipayStore(st => st.contacts);
   const sendChatMessage = useAlipayStore(st => st.sendChatMessage);
   const markConversationRead = useAlipayStore(st => st.markConversationRead);
@@ -50,8 +55,8 @@ export const ChatPage: React.FC = () => {
     : null;
 
   React.useEffect(() => {
-    if (convId) markConversationRead(convId);
-  }, [convId, markConversationRead]);
+    if (convId && !isRestoringPage(activityId)) markConversationRead(convId);
+  }, [activityId, convId, markConversationRead]);
   const title = conv?.name || contactData?.name || s.chat;
   const peerAvatar = conv?.avatar || contactData?.avatar || '';
   const history = React.useMemo(() => {
@@ -67,12 +72,12 @@ export const ChatPage: React.FC = () => {
     }];
   }, [chatHistory, conv, convId]);
 
-  const [inputText, setInputText] = React.useState('');
+  const [inputText, setInputText] = usePageState('inputText', '');
   const scrollRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight);
-  }, [history.length]);
+    if (!isRestoringPage(activityId)) scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight);
+  }, [activityId, history.length]);
 
   const handleSend = () => {
     if (!inputText.trim() || !convId) return;
@@ -119,7 +124,7 @@ export const ChatPage: React.FC = () => {
               {isMe ? (
                 <div className="flex items-start justify-end mb-4">
                   <div className="bg-app-primary p-3 rounded-xl rounded-tr-none max-w-[70%] shadow-sm mr-3">
-                    <div className="text-base text-white">{msg.content}</div>
+                    {msg.type === 'image' ? <ChatPhoto id={msg.screenshotId} /> : <div className="text-base text-white">{msg.content}</div>}
                   </div>
                   <div className="w-10 h-10 rounded-lg bg-gray-200 overflow-hidden flex-shrink-0">
                     <DefaultAvatar iconSize={20} />
@@ -159,13 +164,19 @@ export const ChatPage: React.FC = () => {
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
           />
         </div>
-        <IcSmile size={24} className="text-gray-600" />
+        <ChatPhotos send={shot => sendChatMessage(convId, '[图片]', shot)} />
         {inputText.trim() ? (
-          <button onClick={handleSend} className="bg-app-primary text-white px-3 py-1 rounded text-sm">
+          <button
+            data-keep-keyboard
+            onPointerDown={event => event.preventDefault()}
+            onClick={handleSend}
+            className="bg-app-primary text-white px-3 py-1 rounded text-sm"
+          >
             {s.chatpage_send}
           </button>
         ) : targetContactId ? (
-          <button {...bindTap('transfer.amount.open', { params: { contactId: targetContactId } })}>
+          <button data-keep-keyboard onPointerDown={event => event.preventDefault()}
+            {...bindTap('transfer.amount.open', { params: { contactId: targetContactId } })}>
             <IcTransfer size={24} className="text-gray-600" />
           </button>
         ) : (

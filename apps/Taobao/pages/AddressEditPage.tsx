@@ -52,6 +52,7 @@ export default function AddressEditPage() {
   const [tag, setTag] = useDraftField<string | null>(scope, 'tag', existing?.tag ?? null);
   const [prov, setProv] = usePageState('prov', '江苏省');
   const [city, setCity] = usePageState('city', '无锡市');
+  const [, setField] = usePageState<string | null>('activeField', null);
 
   const canSave = region && detail.trim() && name.trim() && /^1\d{10}$/.test(phone);
 
@@ -93,6 +94,7 @@ export default function AddressEditPage() {
           <FormRow label={s.detailAddressFieldLabel} required hint={s.importExistingAddressLabel}>
             <input
               value={detail}
+              onFocus={() => setField('detail')}
               onChange={(e) => setDetail(e.target.value)}
               placeholder={s.detailPlaceholder}
               className="flex-1 text-[14px] bg-transparent border-none outline-none"
@@ -102,6 +104,7 @@ export default function AddressEditPage() {
           <FormRow label={s.recipientNameLabel} required>
             <input
               value={name}
+              onFocus={() => setField('name')}
               onChange={(e) => setName(e.target.value)}
               placeholder={s.namePlaceholder}
               className="flex-1 text-[14px] bg-transparent border-none outline-none"
@@ -111,6 +114,7 @@ export default function AddressEditPage() {
           <FormRow label={s.phonePrefixLabel} required>
             <input
               value={phone}
+              onFocus={() => setField('phone')}
               onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 11))}
               placeholder={s.phonePlaceholder}
               inputMode="numeric"

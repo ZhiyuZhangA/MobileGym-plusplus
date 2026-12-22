@@ -22,6 +22,8 @@ export function useAppNavigate() {
       options?: { mode?: 'push' | 'replace'; popTo?: string; popToInclusive?: boolean; state?: unknown },
     ) => {
       const searchParams = new URLSearchParams(location.search);
+      // A restored /me renders the notes tab even when its URL omits the tab.
+      if (location.pathname === '/me' && !searchParams.has('tab')) searchParams.set('tab', 'notes');
 
       const t = NAVIGATION_DECLARATION.transitions.find(
         transition => transition.id === id,

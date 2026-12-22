@@ -74,6 +74,43 @@ describe('OS state transitions (via TaskManager)', () => {
     expect(state.activeTaskId).toBe(state.tasks[1].taskId);
   });
 
+  it('resumes a cashier on its caller stack after Home without creating a second instance', async () => {
+    const tm = await getTaskManager();
+    tm.launchApp('taobao');
+    const caller = tm.getState().tasks[0];
+    const cashier = {
+      activityId: 'cashier', appId: 'alipay', initialRoute: '/pay/cashier',
+      requestCode: 42, callerActivityId: caller.stack[0].activityId,
+    };
+    tm.pushActivity(caller.taskId, cashier);
+    tm.goHome();
+    tm.launchApp('alipay');
+    expect(tm.getState().activeTaskId).toBe(caller.taskId);
+    expect(tm.getState().tasks).toHaveLength(1);
+    expect(tm.getState().tasks[0].stack).toEqual([...caller.stack, cashier]);
+
+    tm.popActivity(caller.taskId);
+    tm.launchApp('alipay');
+    expect(tm.getState().tasks[1].rootAppId).toBe('alipay');
+  });
+
+  it('uses the most recent top activity for plain launches and the own task for explicit routes', async () => {
+    const tm = await getTaskManager();
+    tm.launchApp('alipay');
+    tm.launchApp('taobao');
+    const [own, caller] = tm.getState().tasks;
+    tm.pushActivity(caller.taskId, { activityId: 'cashier', appId: 'alipay', initialRoute: '/pay/cashier' });
+    tm.launchApp('settings');
+    tm.launchApp('alipay');
+    expect(tm.getState().activeTaskId).toBe(caller.taskId);
+    tm.launchRootApp('alipay');
+    expect(tm.getState().activeTaskId).toBe(own.taskId);
+    tm.goHome();
+    tm.launchApp('alipay');
+    expect(tm.getState().activeTaskId).toBe(own.taskId);
+    expect(tm.getState().tasks).toHaveLength(3);
+  });
+
   it('goHome sets launcher visible and clears active task', async () => {
     const tm = await getTaskManager();
     tm.launchApp('wechat');

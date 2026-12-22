@@ -1,3 +1,4 @@
+import { calendarDrafts } from '../backend';
 import React from 'react';
 import { MaskIcon } from '../components/MaskIcon';
 import { useCalendarStore, selectSelectedDate } from '../state';
@@ -18,18 +19,18 @@ export const CalendarDateCalculatePage: React.FC = () => {
   const selectedDate = useCalendarStore(selectSelectedDate);
   const s = useAppStrings(strings, stringsEn);
 
-  const [tab, setTab] = React.useState<Tab>('calculate');
+  const [tab, setTab] = calendarDrafts.useDraftField<Tab>(['calculate'], 'tab', 'calculate');
 
   // calculate
-  const [startYmd, setStartYmd] = React.useState(() => toYmd(selectedDate));
-  const [days, setDays] = React.useState('1');
-  const [direction, setDirection] = React.useState<'after' | 'before'>('after');
-  const [calcResult, setCalcResult] = React.useState<string>('');
+  const [startYmd, setStartYmd] = calendarDrafts.useDraftField(['calculate'], 'startYmd', toYmd(selectedDate));
+  const [days, setDays] = calendarDrafts.useDraftField(['calculate'], 'days', '1');
+  const [direction, setDirection] = calendarDrafts.useDraftField<'after' | 'before'>(['calculate'], 'direction', 'after');
+  const [calcResult, setCalcResult] = calendarDrafts.useDraftField<string>(['calculate'], 'calcResult', '');
 
   // interval
-  const [fromYmd, setFromYmd] = React.useState(() => toYmd(selectedDate));
-  const [toYmdValue, setToYmdValue] = React.useState(() => toYmd(selectedDate));
-  const [intervalResult, setIntervalResult] = React.useState<string>('');
+  const [fromYmd, setFromYmd] = calendarDrafts.useDraftField(['calculate'], 'fromYmd', toYmd(selectedDate));
+  const [toYmdValue, setToYmdValue] = calendarDrafts.useDraftField(['calculate'], 'toYmdValue', toYmd(selectedDate));
+  const [intervalResult, setIntervalResult] = calendarDrafts.useDraftField<string>(['calculate'], 'intervalResult', '');
 
   const doCalculate = () => {
     const start = TimeService.fromTimestamp(TimeService.parseToTimestamp(`${startYmd}T00:00:00`));
@@ -96,7 +97,7 @@ export const CalendarDateCalculatePage: React.FC = () => {
               <div className="text-[13px] text-app-text-muted dark:text-gray-400 mb-2">{s.calculate_start_date}</div>
               <input
                 type="date"
-                value={startYmd}
+                data-action="startYmd" value={startYmd}
                 onChange={(e) => setStartYmd(e.target.value)}
                 className="w-full bg-transparent outline-none text-[16px] text-app-text dark:text-gray-100"
               />
@@ -108,7 +109,7 @@ export const CalendarDateCalculatePage: React.FC = () => {
                 <input
                   type="number"
                   min={0}
-                  value={days}
+                  data-action="days" value={days}
                   onChange={(e) => setDays(e.target.value)}
                   className="flex-1 bg-transparent outline-none text-[16px] text-app-text dark:text-gray-100"
                 />
@@ -143,7 +144,7 @@ export const CalendarDateCalculatePage: React.FC = () => {
               <div className="text-[13px] text-app-text-muted dark:text-gray-400 mb-2">{s.calculate_start_date}</div>
               <input
                 type="date"
-                value={fromYmd}
+                data-action="fromYmd" value={fromYmd}
                 onChange={(e) => setFromYmd(e.target.value)}
                 className="w-full bg-transparent outline-none text-[16px] text-app-text dark:text-gray-100"
               />
@@ -153,7 +154,7 @@ export const CalendarDateCalculatePage: React.FC = () => {
               <div className="text-[13px] text-app-text-muted dark:text-gray-400 mb-2">{s.calculate_end_date}</div>
               <input
                 type="date"
-                value={toYmdValue}
+                data-action="toYmdValue" value={toYmdValue}
                 onChange={(e) => setToYmdValue(e.target.value)}
                 className="w-full bg-transparent outline-none text-[16px] text-app-text dark:text-gray-100"
               />

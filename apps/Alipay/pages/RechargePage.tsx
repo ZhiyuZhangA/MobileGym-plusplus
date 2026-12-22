@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { usePageState } from '@/os/hooks/usePageState';
 import * as TimeService from '../../../os/TimeService';
 import { IcNavBack, IcBuilding, IcMore, IcNavForward, IcExpand, IcCollapse, IcClose, IcCheck, IcContacts, IcCard } from '../res/icons';
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
@@ -19,8 +20,8 @@ export const RechargePage: React.FC = () => {
   const locale = useLocale();
   const isEnglish = locale === 'en';
   const [searchParams] = useSearchParams();
-  const [amount, setAmount] = useState('');
-  const [multiRows, setMultiRows] = React.useState<MultiRechargeRow[] | null>(null);
+  const [amount, setAmount] = usePageState('amount', '');
+  const [multiRows, setMultiRows] = usePageState<MultiRechargeRow[] | null>('multiRows', null);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const [isAmountInputActive, setIsAmountInputActive] = useState(false);
   const [moreExpanded, setMoreExpanded] = useState(false);
@@ -46,7 +47,9 @@ export const RechargePage: React.FC = () => {
   }, [isAmountInputActive]);
 
   const boundCards = bankCards.filter(c => c.bound);
-  const [selectedCard, setSelectedCard] = useState<typeof bankCards[number] | null>(boundCards[0] || bankCards[0] || null);
+  const [selectedCard, setSelectedCard] = usePageState<typeof bankCards[number] | null>('selectedCard', boundCards[0] || bankCards[0] || null);
+  const activeCard = boundCards.find(card => card.id === selectedCard?.id);
+  const insufficient = !!activeCard && Number(amount) > activeCard.available;
 
   const openMulti = () => {
     go('recharge.multi.open');
@@ -58,8 +61,8 @@ export const RechargePage: React.FC = () => {
   };
 
   const handleRecharge = () => {
-    if (!amount || Number(amount) <= 0) return;
-    if (!selectedCard) {
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || insufficient) return;
+    if (!activeCard) {
       go('balance.bankCards.open');
       return;
     }
@@ -67,14 +70,14 @@ export const RechargePage: React.FC = () => {
   };
 
   const onPasswordSuccess = () => {
-    if (!selectedCard) return;
+    if (!activeCard || insufficient || !(Number(amount) > 0)) { back(); return; }
     const val = Number(amount);
     const batchId = `recharge_${TimeService.now()}_${Math.random().toString(16).slice(2, 8)}`;
     recordTransfer({
       counterpartyName: '充值',
       delta: val,
       kind: 'recharge',
-      methodId: selectedCard.id,
+      methodId: activeCard.id,
       subject: '余额充值',
       displayTitle: '余额充值',
       detailTimeLabel: '创建时间',
@@ -100,6 +103,12 @@ export const RechargePage: React.FC = () => {
       .map(r => ({ ...r, v: Math.max(0, Math.round(Number(r.amount) * 100) / 100) }))
       .filter(r => r.v > 0 && byId.has(r.cardId));
 
+    if (!parsed.length || parsed.some(({ cardId, v }) => v > byId.get(cardId)!.available) ||
+        new Set(parsed.map(row => row.cardId)).size !== parsed.length ||
+        Math.round(parsed.reduce((sum, row) => sum + row.v, 0) * 100) !== Math.round(Number(amount) * 100)) {
+      back();
+      return;
+    }
     setMultiRows(null);
 
     const batchId = `recharge_${TimeService.now()}_${Math.random().toString(16).slice(2, 8)}`;
@@ -164,6 +173,7 @@ export const RechargePage: React.FC = () => {
           <IcNavForward size={16} className="text-gray-400 flex-shrink-0" />
         </div>
 
+        {insufficient && <div role="alert" className="px-4 py-2 text-sm text-red-500">银行卡余额不足，请更换银行卡或使用多卡充值</div>}
         {/* Amount Input */}
         <div className="bg-white p-6 rounded-xl overflow-hidden">
           <div className="text-sm text-gray-900 mb-6">{s.recharge_page_amount}</div>
@@ -215,7 +225,7 @@ export const RechargePage: React.FC = () => {
         <div className="px-4 py-3 flex-shrink-0">
           <button
             className="w-full bg-app-primary text-white py-3 rounded-full font-medium text-lg disabled:opacity-50 shadow-lg shadow-blue-200 active:scale-[0.98] transition-transform"
-            disabled={!amount || Number(amount) <= 0}
+            disabled={!(Number(amount) > 0) || insufficient}
             onClick={handleRecharge}
           >
             {s.recharge_page_confirm}
@@ -227,7 +237,7 @@ export const RechargePage: React.FC = () => {
         onInput={handleAmountKey}
         onDelete={handleAmountDelete}
         confirmLabel={s.recharge_page_confirm}
-        confirmEnabled={!!amount && Number(amount) > 0}
+        confirmEnabled={Number(amount) > 0 && !insufficient}
         onConfirm={handleRecharge}
         actionPrefix="recharge"
         open={isAmountInputActive}

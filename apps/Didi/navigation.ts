@@ -9,7 +9,7 @@ import type {
   TransitionDeclaration,
   ValueRef,
 } from './navigation.types';
-import { memoryHistoryPopTo } from '../../os/utils/memoryHistoryPopTo';
+import { memoryHistoryPopTo, popCompletedSteps } from '../../os/utils/memoryHistoryPopTo';
 import { TAB_ROUTES } from './components/TabBar';
 
 export function useAppNavigate() {
@@ -57,6 +57,8 @@ export function useAppNavigate() {
 
     if (options?.popTo) {
       memoryHistoryPopTo(navigator, options.popTo, { inclusive: options.popToInclusive });
+    } else if (id === 'trip.finish.open') {
+      popCompletedSteps(navigator, path => path === '/trip/driver' || path === '/call/waiting');
     }
     const mode = options?.mode ?? t.mode;
     // replace 回 Tab 根时先 pop 到该根，把行程/子页栈压回 index=0，避免根页 back 误入历史。

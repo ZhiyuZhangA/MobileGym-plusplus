@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import { usePageState } from '@/os/hooks/usePageState';
+import { didaDrafts } from '../backend';
+import React from 'react';
 import { SettingsGroup, SettingsScaffold } from '../components/SettingsScaffold';
 import { useDidaGestures } from '../hooks/useDidaGestures';
 import { useI18n } from '../i18n';
@@ -10,8 +12,8 @@ const HelpPage: React.FC = () => {
   const { t } = useI18n();
   const { action } = useDidaGestures();
   const showToast = useDidaStore((s) => s.showToast);
-  const [openFaq, setOpenFaq] = useState<string | null>('q1');
-  const [feedback, setFeedback] = useState('');
+  const [openFaq, setOpenFaq] = usePageState<string | null>('openFaq', 'q1');
+  const [feedback, setFeedback] = didaDrafts.useDraftField(['help'], 'feedback', '');
 
   const submit = () => {
     const text = feedback.trim();
@@ -19,6 +21,7 @@ const HelpPage: React.FC = () => {
       showToast(t('help.feedbackEmpty'));
       return;
     }
+    didaDrafts.commitDraft(['help'], () => useDidaStore.getState().sendFeedback(text));
     setFeedback('');
     showToast(t('help.feedbackSent'));
   };
@@ -61,6 +64,7 @@ const HelpPage: React.FC = () => {
         </div>
       </SettingsGroup>
       <button
+        data-keep-keyboard="true" onPointerDown={e => e.preventDefault()}
         {...action('help.feedback.submit', submit)}
         className="dida-on-color mb-4 mt-3 w-full rounded-full py-3.5 text-[16px] font-medium text-white"
         style={{ background: 'var(--dida-accent)', opacity: feedback.trim() ? 1 : 0.45 }}

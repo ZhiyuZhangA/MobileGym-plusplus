@@ -69,6 +69,8 @@ export type AlipayBillQuickFilterId =
   | 'topUp';
 
 export type AlipayTransferKind =
+  | 'fund'
+  | 'repayment'
   | 'transfer'
   | 'payment'
   | 'refund'
@@ -132,6 +134,9 @@ export type AlipayTransferKind =
  */
 export type AlipayTransferRecord = {
   id: string;
+  recipientId?: string;
+  balanceDelta?: number;
+  notification?: ChatMessage;
   counterpartyName: string;
   counterpartyAvatar: string;
   delta: number;
@@ -217,6 +222,8 @@ export type ServiceConversation = {
 export type ConversationItem = PersonConversation | ServiceConversation;
 
 export type ChatMessage = {
+  screenshotId?: string;
+  source?: string;
   id: string;
   senderId: string;          // 'self' | contactId | 'system'
   type: 'text' | 'transfer' | 'image' | 'system' | 'time';

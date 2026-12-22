@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import { didaDrafts } from '../backend';
+import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import * as TimeService from '../../../os/TimeService';
+import { civilDate, phoneTime, calendarDate } from '../dates';
 import { pickImages } from '@/os/albumBridge';
 import { sharePlainText } from '@/os/shareBridge';
 import { useDidaStore } from '../state';
@@ -49,7 +50,8 @@ const TaskDetailPage: React.FC = () => {
   const addSubtask = useDidaStore((s) => s.addSubtask);
   const updateTask = useDidaStore((s) => s.updateTask);
   const showToast = useDidaStore((s) => s.showToast);
-  const [newSub, setNewSub] = useState('');
+  const subScope = ['tasks', id];
+  const [newSub, setNewSub] = didaDrafts.useDraftField(subScope, 'newSub', '');
 
   const edit = params.get('edit');
   const menu = params.get('menu');
@@ -94,16 +96,16 @@ const TaskDetailPage: React.FC = () => {
   const fmtLabel = (v: string | null) => (v ? (v.startsWith('reminder.') || v.startsWith('repeat.') ? t(v) : v) : t('detail.none'));
   const dateLabel = (() => {
     if (task.dueTs === null) return t('detail.none');
-    const d = TimeService.fromTimestamp(task.dueTs);
-    return locale === 'en' ? `${MONTHS_EN[d.getMonth()]} ${d.getDate()}` : `${d.getMonth() + 1}月${d.getDate()}日`;
+    const d = civilDate(task.dueTs);
+    return locale === 'en' ? `${MONTHS_EN[d.getUTCMonth()]} ${d.getUTCDate()}` : `${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
   })();
 
-  const today = TimeService.getDate();
-  const y = today.getFullYear();
-  const mo = today.getMonth();
-  const firstWd = TimeService.fromLocalParts(y, mo, 1).getDay();
-  const dim = TimeService.fromLocalParts(y, mo + 1, 0).getDate();
-  const selDay = task.dueTs !== null ? TimeService.fromTimestamp(task.dueTs).getDate() : today.getDate();
+  const today = civilDate();
+  const y = today.getUTCFullYear();
+  const mo = today.getUTCMonth();
+  const firstWd = calendarDate(y, mo, 1).getUTCDay();
+  const dim = calendarDate(y, mo + 1, 0).getUTCDate();
+  const selDay = task.dueTs !== null ? civilDate(task.dueTs).getUTCDate() : today.getUTCDate();
   const cells: (number | null)[] = [];
   for (let i = 0; i < firstWd; i++) cells.push(null);
   for (let d = 1; d <= dim; d++) cells.push(d);
@@ -163,13 +165,15 @@ const TaskDetailPage: React.FC = () => {
           <div className="flex items-center gap-2 px-2 py-2">
             <IcPlus size={18} color="#F79A28" />
             <input
+              data-action="detail.sub.input"
               value={newSub}
               onChange={(e) => setNewSub(e.target.value)}
               placeholder={t('tasks.addSubtask')}
               className="flex-1 bg-transparent text-[16px] text-white placeholder-[#F79A28] outline-none"
             />
             <button
-              {...action('detail.sub.add', () => { if (newSub.trim()) { addSubtask(task.id, newSub); setNewSub(''); } })}
+              data-keep-keyboard="true" onPointerDown={(e) => e.preventDefault()}
+              {...action('detail.sub.add', () => { if (newSub.trim()) { didaDrafts.commitDraft(subScope, () => addSubtask(task.id, newSub)); setNewSub(''); } })}
               className="text-[13px]"
               style={{ color: 'var(--dida-accent)', opacity: newSub.trim() ? 1 : 0.35 }}
             >
@@ -210,9 +214,9 @@ const TaskDetailPage: React.FC = () => {
                 <div key={i} className="py-1">
                   {d && (
                     <button
-                      {...action('detail.date.select.item', () => { updateTask(task.id, { dueTs: TimeService.fromLocalParts(y, mo, d).getTime(), hasTime: false }); back(); }, { params: { day: String(d) } })}
+                      {...action('detail.date.select.item', () => { updateTask(task.id, { dueTs: phoneTime(y, mo, d), hasTime: false }); back(); }, { params: { day: String(d) } })}
                       className="mx-auto flex h-9 w-9 items-center justify-center rounded-full text-[15px]"
-                      style={{ background: d === selDay && task.dueTs !== null ? 'var(--dida-accent)' : 'transparent', color: d === selDay && task.dueTs !== null ? '#fff' : d === today.getDate() ? 'var(--dida-accent)' : 'var(--dida-text)' }}
+                      style={{ background: d === selDay && task.dueTs !== null ? 'var(--dida-accent)' : 'transparent', color: d === selDay && task.dueTs !== null ? '#fff' : d === today.getUTCDate() ? 'var(--dida-accent)' : 'var(--dida-text)' }}
                     >
                       {d}
                     </button>

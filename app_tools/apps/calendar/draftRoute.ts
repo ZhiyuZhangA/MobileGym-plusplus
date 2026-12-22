@@ -1,9 +1,8 @@
 import {
-  addLocalDays,
   parseCalendarDate,
   parseClockTime,
 } from '@/system/Calendar/domain/eventQueries';
-import * as TimeService from '@/os/TimeService';
+import { atTime, midnight } from '@/system/Calendar/clock';
 
 export interface CalendarToolDraft {
   title: string;
@@ -31,8 +30,8 @@ export function resolveCalendarToolDraft(input: CalendarToolDraftInput): Calenda
       title: input.title,
       description: input.description,
       allDay: true,
-      startTs: date.getTime(),
-      endTs: addLocalDays(date, 1).getTime(),
+      startTs: midnight(date),
+      endTs: midnight(date, 1),
     };
   }
 
@@ -40,17 +39,15 @@ export function resolveCalendarToolDraft(input: CalendarToolDraftInput): Calenda
   const start = parseClockTime(input.startTime);
   const end = parseClockTime(input.endTime);
   if (!start || !end) return null;
-  const startDate = TimeService.fromTimestamp(date.getTime());
-  const endDate = TimeService.fromTimestamp(date.getTime());
-  startDate.setHours(start.hour, start.minute, 0, 0);
-  endDate.setHours(end.hour, end.minute, 0, 0);
-  if (endDate.getTime() <= startDate.getTime()) return null;
+  const startTs = atTime(date, start.hour, start.minute);
+  const endTs = atTime(date, end.hour, end.minute);
+  if (endTs <= startTs) return null;
   return {
     title: input.title,
     description: input.description,
     allDay: false,
-    startTs: startDate.getTime(),
-    endTs: endDate.getTime(),
+    startTs,
+    endTs,
   };
 }
 

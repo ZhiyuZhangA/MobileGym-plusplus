@@ -186,7 +186,7 @@ export const OrderConfirmPage: React.FC = () => {
     submitTimerRef.current = window.setTimeout(() => {
       setShowProcessing(false);
       setSelectedTrain(null);
-      go('orders.incompleteOrders');
+      go('orders.incompleteOrders', {}, { mode: 'replace' });
     }, 1200);
   };
 

@@ -11,7 +11,9 @@ import {
 import { useAppNavigationHandler } from '../../os/hooks/useAppNavigationHandler';
 import { AppNavigatorRegistry } from '../../os/AppNavigatorRegistry';
 import { useActivityContext } from '../../os/ActivityContext';
+import { useSnapshotFocus } from '@/os/hooks/useSnapshotFocus';
 import { manifest } from './manifest';
+import { describeDidaPage } from './backend';
 import { useAppNavigate } from './navigation';
 import TabBar from './components/TabBar';
 import Toast from './components/Toast';
@@ -78,18 +80,20 @@ function DidaNavigationHandler() {
     };
   }, [activityId, handleBackPress, navigate]);
 
-  useAppNavigationHandler('dida', { onBack: handleBackPress });
+  useAppNavigationHandler('dida', { onBack: handleBackPress, describePage: describeDidaPage });
   return null;
 }
 
 function Layout() {
   const { pathname } = useLocation();
+  const focus = useSnapshotFocus();
   const isTab = TAB_PATHS.includes(pathname);
   const isFullscreen = FULLSCREEN_PATHS.includes(pathname);
   const { isDark, cssVars } = useDidaTheme();
   return (
     <div
       className="dida-shell relative h-full w-full overflow-hidden"
+      {...focus}
       data-theme={isDark ? 'dark' : 'light'}
       style={cssVars}
     >

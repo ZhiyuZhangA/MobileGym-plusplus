@@ -1,10 +1,10 @@
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { IcDelete, IcClose } from '../res/icons';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
 import { AlipayBankCard } from '../types';
 import { useLocale } from '@/apps/Alipay/locale';
-import { isPayPinComplete } from '../payPin';
+import { usePaymentPin } from '../payPin';
 import { PayPinCapture } from '@/os/components/PayPinCapture';
 
 interface RechargePaymentModalProps {
@@ -19,7 +19,7 @@ interface RechargePaymentModalProps {
 
 export const RechargePaymentModal: React.FC<RechargePaymentModalProps> = ({
   visible,
-  expectedPassword: _expectedPassword,
+  expectedPassword,
   actionVariant = 'single',
   onSuccess,
   onClose,
@@ -28,40 +28,9 @@ export const RechargePaymentModal: React.FC<RechargePaymentModalProps> = ({
   const { bindTap, bindBack } = useAlipayGestures();
   const locale = useLocale();
   const isEnglish = locale === 'en';
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState(false);
-  const calledRef = useRef(false);
+  const { password, error, input, handleNumberClick, handleDelete } =
+    usePaymentPin(visible, expectedPassword, onSuccess, actionVariant);
   const fingerprintText = isEnglish ? 'Use Fingerprint' : '使用指纹';
-
-  useEffect(() => {
-    if (visible) {
-      setPassword('');
-      setError(false);
-      calledRef.current = false;
-    }
-  }, [visible]);
-
-  useEffect(() => {
-    if (password.length === 6) {
-      if (calledRef.current) return;
-      if (isPayPinComplete(password)) {
-        calledRef.current = true;
-        setTimeout(() => {
-          onSuccess();
-        }, 200);
-      }
-    } else {
-      if (error && password.length > 0) setError(false);
-    }
-  }, [password, onSuccess, error]);
-
-  const handleNumberClick = (num: string) => {
-    if (password.length < 6) setPassword((prev) => prev + num);
-  };
-
-  const handleDelete = () => {
-    setPassword((prev) => prev.slice(0, -1));
-  };
 
   const bindPressAction = (digit: string) => (
     actionVariant === 'multi'
@@ -91,7 +60,6 @@ export const RechargePaymentModal: React.FC<RechargePaymentModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[120] bg-black/60 flex flex-col justify-end">
-      <PayPinCapture value={password} onChange={setPassword} />
       <div className="flex-1 flex items-center justify-center px-6" onClick={onClose}>
         <div className="w-full max-w-[380px] bg-app-surface rounded-2xl shadow-xl relative overflow-hidden" onClick={e => e.stopPropagation()}>
           <div className="relative border-b border-gray-100 p-4 text-center bg-white">
@@ -103,16 +71,9 @@ export const RechargePaymentModal: React.FC<RechargePaymentModalProps> = ({
           </div>
 
           <div className="pt-6 pb-6 px-6 text-center bg-white">
-            <div className="flex justify-center gap-2 mb-4">
-              {[0, 1, 2, 3, 4, 5].map((index) => (
-                <div key={index} className="w-12 h-12 border border-gray-200 rounded-lg bg-white flex items-center justify-center">
-                  {password.length > index && <div className="w-3 h-3 rounded-full bg-black" />}
-                </div>
-              ))}
-            </div>
-            
-            <div className="h-6">
-                {error && <div className="text-[#FF3B30] text-sm mb-2">{s.incorrect_payment_password}</div>}
+            <PayPinCapture value={password} onChange={input} />
+            <div className="h-6 mt-4">
+              {error && <div role="alert" className="text-[#FF3B30] text-sm mb-2">{s.incorrect_payment_password}</div>}
             </div>
           </div>
         </div>

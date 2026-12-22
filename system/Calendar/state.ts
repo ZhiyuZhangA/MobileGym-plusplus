@@ -1,6 +1,9 @@
 import { createAppStoreWithActions, memoSelector } from '../../os/createAppStore';
 import { CALENDAR_CONFIG } from './data';
 import * as TimeService from '@/os/TimeService';
+import { displayDate, midnight } from './clock';
+import { nextPhoneId } from '@/os/backendSystem';
+import type { CalendarViewType } from './components/CalendarBottomNav';
 import type { CalendarEvent, CalendarSettings } from './types';
 
 // ---- Helper functions ----
@@ -9,21 +12,17 @@ function randomId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}${TimeService.now().toString(36).slice(-4)}`;
 }
 
-function startOfDayTs(ts: number): number {
-  const d = TimeService.fromTimestamp(ts);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
 // ---- Types ----
 
-interface CalendarState {
+export interface CalendarState {
+  activeView: CalendarViewType;
   settings: CalendarSettings;
   events: CalendarEvent[];
   selectedDateTs: number;
 }
 
 interface CalendarActions {
+  setActiveView: (view: CalendarViewType) => void;
   updateSettings: (patch: Partial<CalendarSettings>) => void;
   setSelectedDate: (date: Date) => void;
   createEvent: (event: Omit<CalendarEvent, 'id'>) => string;
@@ -36,7 +35,8 @@ interface CalendarActions {
 const initialState: CalendarState = {
   settings: CALENDAR_CONFIG.settings,
   events: [],
-  selectedDateTs: startOfDayTs(TimeService.now()),
+  selectedDateTs: midnight(displayDate()),
+  activeView: 'month',
 };
 
 export const useCalendarStore = createAppStoreWithActions<CalendarState, CalendarActions>(
@@ -48,11 +48,14 @@ export const useCalendarStore = createAppStoreWithActions<CalendarState, Calenda
     },
 
     setSelectedDate: (date: Date) => {
-      set({ selectedDateTs: startOfDayTs(date.getTime()) });
+      set({ selectedDateTs: midnight(date) });
     },
+    setActiveView: (activeView) => set({ activeView }),
 
     createEvent: (event: Omit<CalendarEvent, 'id'>) => {
-      const id = randomId('evt');
+      const used = new Set(get().events.map(e => e.id));
+      let id: string;
+      do { id = nextPhoneId('calendar', 'evt') ?? randomId('evt'); } while (used.has(id));
       const created: CalendarEvent = { ...event, id };
       set(state => ({ events: [created, ...state.events] }));
       return id;
@@ -76,5 +79,5 @@ type CalendarStore = CalendarState & CalendarActions;
 
 export const selectSelectedDate = memoSelector(
   (s: CalendarStore) => s.selectedDateTs,
-  (ts: number) => TimeService.fromTimestamp(ts),
+  (ts: number) => displayDate(ts),
 );

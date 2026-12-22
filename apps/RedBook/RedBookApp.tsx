@@ -74,7 +74,14 @@ export const RedBookApp: React.FC = () => {
   };
 
   return (
-    <div className="h-full w-full" style={cssVars as React.CSSProperties}>
+    <div className="h-full w-full" data-redbook-dark={isDark} style={cssVars as React.CSSProperties}
+      onErrorCapture={event => {
+        const img = event.target;
+        if (!(img instanceof HTMLImageElement) || img.dataset.noteCover) return;
+        const avatar = img.classList.contains('rounded-full') || img.src.includes('/avatars/');
+        const fallback = '/@app-assets/RedBook/' + (avatar ? 'my/mine_def_touxiang_3x.png' : 'my/mine_bg_3x.png');
+        if (!img.src.endsWith(fallback)) img.src = fallback;
+      }}>
       <style>{`
         * {
           font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
@@ -82,7 +89,7 @@ export const RedBookApp: React.FC = () => {
           -moz-osx-font-smoothing: grayscale;
         }
       `}</style>
-      <MemoryRouter initialEntries={['/?tab=discover']}>
+      <MemoryRouter initialEntries={['/']}>
         <RedBookNavigationHandler />
         <Routes>
           <Route path="/" element={<Layout />}>

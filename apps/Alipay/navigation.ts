@@ -8,7 +8,7 @@ import type {
   TransitionDeclaration,
   ValueRef,
 } from './navigation.types';
-import { memoryHistoryPopToFirstMatch } from '../../os/utils/memoryHistoryPopTo';
+import { memoryHistoryPopToFirstMatch, popCompletedSteps } from '../../os/utils/memoryHistoryPopTo';
 
 export function useAppNavigate() {
   const navigate = useNavigate();
@@ -58,6 +58,10 @@ export function useAppNavigate() {
     if (options?.popTo) {
       const targets = Array.isArray(options.popTo) ? options.popTo : [options.popTo];
       memoryHistoryPopToFirstMatch(navigator, targets, { inclusive: options.popToInclusive });
+    } else if (id === 'transfer.success.open') {
+      popCompletedSteps(navigator, path => path === '/pay/transfer/amount' || path === '/pay/transfer/to-account');
+    } else if (id === 'balance.recharge.success.open') {
+      popCompletedSteps(navigator, path => path === '/balance/recharge');
     }
     const mode = options?.mode ?? t.mode;
     const navOptions: { replace?: boolean; state?: unknown } = {};

@@ -1,9 +1,10 @@
 import React from 'react';
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
+import { useNavigate } from 'react-router-dom';
 import { IcNavBack, IcEye, IcEyeOff, IcMore, IcNavForward, IcInfo } from '../res/icons';
 
-const YUEBAO_TOTAL = 0;
+import { useAlipayStore } from '../state';
 
 function SpeakerIcon({ className }: { className?: string }) {
   return (
@@ -93,15 +94,16 @@ function YuebaoFeatureGlyph({ kind }: { kind: 'save' | 'cash' | 'earn' | 'flex' 
   );
 }
 
-/** 余额宝：总金额固定 0.00；视觉对齐客户端橙白卡片风格 */
 export const YuebaoPage: React.FC = () => {
+  const total = useAlipayStore(st => st.yuebao);
+  const navigate = useNavigate();
   const s = useAlipayStrings();
   const { bindBack } = useAlipayGestures();
   const [visible, setVisible] = React.useState(true);
   const totalStr = visible
-    ? YUEBAO_TOTAL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    ? total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     : '****';
-  const noEarnings = YUEBAO_TOTAL <= 0;
+  const noEarnings = total <= 0;
 
   const iconRow: { key: string; kind: 'save' | 'cash' | 'earn' | 'flex' | 'more'; label: string }[] = [
     { key: 'save', kind: 'save', label: s.yuebao_page_icon_save },
@@ -179,7 +181,7 @@ export const YuebaoPage: React.FC = () => {
                   <IcInfo size={13} className="text-gray-300" strokeWidth={1.5} />
                 </div>
                 <div className={`mt-1.5 text-[18px] font-medium ${noEarnings ? 'text-[#E83632]' : 'text-gray-900'}`}>
-                  {visible ? (noEarnings ? s.yuebao_page_no_earnings : YUEBAO_TOTAL.toFixed(2)) : '****'}
+                  {visible ? (noEarnings ? s.yuebao_page_no_earnings : '0.00') : '****'}
                 </div>
               </div>
               <div className="min-w-0 flex-1">
@@ -194,12 +196,14 @@ export const YuebaoPage: React.FC = () => {
 
             <div className="mt-8 flex gap-4 px-1">
               <button
+                onClick={() => navigate('/funds?operation=redeem')}
                 type="button"
                 className="flex-1 rounded-[6px] border border-orange-500/30 bg-white py-3.5 text-[17px] text-[#FF5000] active:bg-orange-50 tracking-wide"
               >
                 {s.yuebao_page_out}
               </button>
               <button
+                onClick={() => navigate('/funds?operation=deposit')}
                 type="button"
                 className="flex-1 rounded-[6px] bg-gradient-to-r from-[#FF8C00] to-[#FF5000] py-3.5 text-[17px] text-white active:opacity-95 tracking-wide shadow-md shadow-orange-500/20"
               >

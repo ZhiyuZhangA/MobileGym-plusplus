@@ -6,6 +6,7 @@ import { useStrings } from '../hooks/useStrings';
 import { TopBar, EmptyState } from '../components/ui';
 import { IcSearch, IcEdit } from '../res/icons';
 import type { TbAddress } from '../types';
+import { maskPhone } from '../utils/format';
 import { usePageState } from '@/os/hooks/usePageState';
 
 /**
@@ -71,7 +72,7 @@ export default function AddressListPage() {
                   {a.detail}
                 </div>
                 <div className="text-[12px] text-app-text-muted mt-0.5 flex items-center gap-1.5">
-                  {a.name} {a.phone.slice(0, 3)}****{a.phone.slice(-4)}
+                  {a.name} {maskPhone(a.phone)}
                   {a.isDefault && <Tag color="#FF5000">{s.defaultTagLabel}</Tag>}
                   {a.tag && <Tag color="#1677FF">{a.tag}</Tag>}
                 </div>

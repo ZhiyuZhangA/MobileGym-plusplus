@@ -1,4 +1,5 @@
 import { createAppStoreWithActions } from '../../os/createAppStore';
+import { nextPhoneId } from '@/os/backendSystem';
 import { REDBOOK_CONFIG } from './data';
 import { getBaseDataset } from './data/loader';
 import * as TimeService from '../../os/TimeService';
@@ -65,7 +66,9 @@ export interface RedBookActions {
   addComment: (noteId: string, content: string, replyToCommentId?: string) => void;
   toggleCommentLike: (noteId: string, commentId: string) => void;
   followUser: (userId: string) => void;
-  addNote: (note: Pick<Note, 'title' | 'content' | 'images'>) => void;
+  addNote: (note: Pick<Note, 'title' | 'content' | 'images' | 'tags' | 'visibility' | 'audienceIds' | 'category'>) => void;
+  updateOwnNote: (id: string, patch: Partial<Pick<Note, 'title' | 'content' | 'images' | 'tags' | 'visibility' | 'audienceIds'>>) => void;
+  deleteOwnNote: (id: string) => void;
   sendMessage: (toUserId: string, content: string) => void;
   logout: () => void;
   updateUser: (updates: RedBookUserUpdates) => void;
@@ -163,7 +166,7 @@ export const useRedBookStore = createAppStoreWithActions<RedBookStoreState, RedB
       const s = get();
       const nowTs = TimeService.now();
       const newComment: Comment = {
-        id: `c_${nowTs}`,
+        id: nextPhoneId('redbook', 'c') ?? `c_${nowTs}_${s.user.commentIds?.length ?? 0}`,
         userId: s.user.id,
         username: s.user.name,
         avatar: s.user.avatar,
@@ -214,7 +217,7 @@ export const useRedBookStore = createAppStoreWithActions<RedBookStoreState, RedB
       const s = get();
       const nowTs = TimeService.now();
       const newNote: Note = {
-        id: `note_${nowTs}`,
+        id: nextPhoneId('redbook', 'note') ?? `note_${nowTs}_${s.user.publishedNoteIds?.length ?? 0}`,
         ...noteData,
         authorId: s.user.id,
         likes: 0,
@@ -232,6 +235,44 @@ export const useRedBookStore = createAppStoreWithActions<RedBookStoreState, RedB
       });
     },
 
+    updateOwnNote: (id, patch) => {
+      const { notes, user } = get();
+      const note = notes[id];
+      if (!note || note.authorId !== user.id) return;
+      const next = { ...note, ...patch };
+      if (patch.images) {
+        // An edited image sequence replaces the rendered template cover as well.
+        delete next.templateId;
+        delete next.coverText;
+        next.cover = patch.images[0];
+      }
+      if (patch.visibility && !['allow', 'exclude'].includes(patch.visibility)) delete next.audienceIds;
+      set({ notes: { ...notes, [id]: next } });
+    },
+    deleteOwnNote: id => {
+      const s = get();
+      if (s.notes[id]?.authorId !== s.user.id) return;
+      const notes = { ...s.notes };
+      delete notes[id];
+      const comments = { ...s.comments };
+      const removed = new Set<string>();
+      for (const [key, comment] of Object.entries(comments)) {
+        if (comment?.noteId === id) { removed.add(key); delete comments[key]; }
+      }
+      const likedCommentsByNote = { ...s.user.likedCommentsByNote };
+      delete likedCommentsByNote[id];
+      const without = (ids: string[] = []) => ids.filter(key => key !== id);
+      set({
+        notes, comments, history: without(s.history),
+        notifications: s.notifications.filter(n => n.noteId !== id),
+        user: { ...s.user, likedCommentsByNote,
+          publishedNoteIds: without(s.user.publishedNoteIds),
+          likedNotes: without(s.user.likedNotes), collectedNotes: without(s.user.collectedNotes),
+          commentIds: s.user.commentIds?.filter(key => !removed.has(key)),
+        },
+      });
+    },
+
     // ── Chat ───────────────────────────────────────────────────
     sendMessage: (toUserId, content) => {
       const s = get();
@@ -239,7 +280,7 @@ export const useRedBookStore = createAppStoreWithActions<RedBookStoreState, RedB
       const chatIndex = chats.findIndex(c => c.userId === toUserId);
       const nowTs = TimeService.now();
       const newMessage: ChatMessage = {
-        id: `msg_${nowTs}`,
+        id: nextPhoneId('redbook', 'msg') ?? `msg_${nowTs}_${chats[chatIndex]?.messages.length ?? 0}`,
         senderId: s.user.id,
         content,
         timestamp: nowTs,

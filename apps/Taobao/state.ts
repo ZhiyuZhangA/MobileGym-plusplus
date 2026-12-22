@@ -1,25 +1,57 @@
 import { createAppStoreWithActions } from '@/os/createAppStore';
 import * as TimeService from '@/os/TimeService';
+import { nextPhoneId } from '@/os/backendSystem';
+import { byFriend, byInstallment, splitInstallments } from './utils/payment';
+import { maskPhone } from './utils/format';
 import { manifest } from './manifest';
 import { DATA_VERSION } from './constants';
 import { TAOBAO_CONFIG } from './data';
 import type {
-  TaobaoState, TaobaoActions, TbCartItem, TbOrder, TbOrderLine, TbChatMessage, TbAddress,
+  TaobaoState, TaobaoActions, TbCartItem, TbOrder, TbOrderLine, TbChat, TbChatMessage, TbAddress, FriendPay,
 } from './types';
 
 const initialState: TaobaoState = JSON.parse(JSON.stringify(TAOBAO_CONFIG));
 
 let seq = 0;
-const genId = (prefix: string) => `${prefix}_${TimeService.now()}_${seq++}`;
+const genId = (prefix: string) => {
+  const suffix = seq++;
+  return nextPhoneId('taobao', prefix) ?? `${prefix}_${TimeService.now()}_${suffix}`;
+};
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function userChat(chats: TbChat[], phone: string): TbChat {
+  return chats.find(c => c.kind === 'user' && c.phone === phone) ?? {
+    id: `ch_user_${phone}`, kind: 'user', phone, shopId: null,
+    name: `淘宝用户 · ${maskPhone(phone)}`, avatar: '/@app-assets/Taobao/avatars/user.svg',
+    unread: 0, isSticky: false, messages: [],
+  };
+}
+
+function friendPayChats(chats: TbChat[], order: TbOrder, request: FriendPay, reminder = false): TbChat[] {
+  const chat = userChat(chats, request.phone);
+  const message: TbChatMessage = {
+    id: genId('m'), sender: 'me', type: 'text', orderId: order.id,
+    friendPay: { action: reminder ? 'reminder' : 'request', amount: order.paidAmount },
+    content: `${reminder ? '提醒一下，' : ''}请你帮我代付 ¥${order.paidAmount.toFixed(2)}`,
+    timestamp: reminder ? TimeService.now() : request.requestedAt,
+  };
+  return [{ ...chat, messages: [...chat.messages, message] }, ...chats.filter(c => c.id !== chat.id)];
+}
+
+export function eligibleCoupon(coupon: TaobaoState['coupons'][number], total: number, shopName?: string) {
+  const threshold = coupon.thresholdText.match(/满\s*([\d.]+)/);
+  return !coupon.used && (['购物', '通用', '全场', '全店'].includes(coupon.scope) || coupon.scope === shopName)
+    && !coupon.validText.includes('已过期') && coupon.amount > 0 && coupon.amount < total
+    && (threshold ? total >= Number(threshold[1]) : coupon.thresholdText.includes('无门槛'));
+}
 
 function shippingAddress(addr: TbAddress) {
   return {
     addressId: addr.id,
     addressSnapshot: {
       name: addr.name,
-      phone: addr.phone.slice(0, 3) + '****' + addr.phone.slice(-4),
+      phone: addr.phone,
       full: addr.region.replace(/ /g, '') + addr.detail,
     },
   };
@@ -79,13 +111,13 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
       }));
     },
     recordFootprint: (itemId) => {
-      const today = TimeService.now() - (TimeService.now() % 86400000);
-      set((s) => ({
-        footprints: [
-          { itemId, date: today },
-          ...s.footprints.filter((f) => !(f.itemId === itemId && f.date === today)),
-        ],
-      }));
+      const time = TimeService.now();
+      const localDay = TimeService.calendarParts(time).dayNumber;
+      set((s) => {
+        const previous = s.footprints.find(f =>
+          f.itemId === itemId && TimeService.calendarParts(f.date).dayNumber === localDay);
+        return { footprints: [previous ?? { itemId, date: time }, ...s.footprints.filter(f => f !== previous)] };
+      });
     },
 
     // ---------- 购物车 ----------
@@ -153,19 +185,29 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
     setCheckoutAddress: (addressId) => {
       set((s) => (s.checkout ? { checkout: { ...s.checkout, addressId } } : {}));
     },
-    setCheckoutPayMethod: (m) => {
-      set((s) => (s.checkout ? { checkout: { ...s.checkout, payMethod: m } } : {}));
+    setCheckoutPayMethod: (m, count = 3) => {
+      set((s) => (s.checkout ? { checkout: { ...s.checkout, payMethod: m,
+        installmentCount: m === byInstallment ? count : undefined } } : {}));
     },
     setCheckoutNote: (note) => {
       set((s) => (s.checkout ? { checkout: { ...s.checkout, note } } : {}));
     },
-    createOrder: () => {
+    setCheckoutCoupon: coupon => set(s => s.checkout ? { checkout: {
+      ...s.checkout, couponId: coupon?.id, couponTitle: coupon?.title, couponDiscount: coupon?.amount,
+    } } : {}),
+    createOrder: (couponId, friendPay) => {
       const s = get();
       const ck = s.checkout;
       if (!ck || ck.lines.length === 0) return '';
       const shop = s.shops.find((x) => x.id === ck.shopId);
       const addr = s.addresses.find((a) => a.id === ck.addressId) ?? s.addresses[0];
       const itemTotal = round2(ck.lines.reduce((sum, l) => sum + l.price * l.qty, 0));
+      const coupon = s.coupons.find(c => c.id === couponId && eligibleCoupon(c, itemTotal, shop?.name));
+      if (couponId && !coupon) return '';
+      if ((ck.payMethod === byFriend) !== !!friendPay) return '';
+      const paidAmount = round2(itemTotal - (coupon?.amount ?? 0));
+      const installments = ck.payMethod === byInstallment ? splitInstallments(paidAmount, ck.installmentCount) : undefined;
+      if (installments && !installments.length) return '';
       const orderId = genId('o');
       const order: TbOrder = {
         id: orderId,
@@ -175,15 +217,17 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
         shopBadge: shop ? shop.badge : 'taobao',
         lines: ck.lines,
         itemTotal,
-        shopDiscount: 0,
+        shopDiscount: coupon?.amount ?? 0,
+        ...(coupon && { couponId: coupon.id, couponTitle: coupon.title }),
         shippingFee: 0,
-        paidAmount: itemTotal,
+        paidAmount, friendPay, installments, paidInstallments: installments ? 0 : undefined,
+        note: ck.note || undefined,
         status: 'pendingPayment',
         ...shippingAddress(addr),
         payMethod: ck.payMethod,
         createdAt: TimeService.now(),
         paidAt: null, shippedAt: null, completedAt: null,
-        payDeadline: TimeService.now() + 2 * 3600_000,
+        payDeadline: TimeService.now() + (friendPay ? 24 : 2) * 3600_000,
         autoConfirmAt: null,
         logistics: { noLogistics: false, company: null, trackingNo: null, nodes: [] },
         reviewed: false,
@@ -198,6 +242,9 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
           : [];
       set((st) => ({
         orders: [order, ...st.orders],
+        chats: friendPay ? friendPayChats(st.chats, order, friendPay) : st.chats,
+        checkout: friendPay ? null : st.checkout,
+        coupons: st.coupons.map(c => c.id === couponId ? { ...c, used: true } : c),
         cart: st.cart.filter((c) => !boughtCartIds.includes(c.id)),
       }));
       return orderId;
@@ -208,14 +255,44 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
       set(s => ({ orders: s.orders.map(o => o.id === orderId && o.status === 'pendingPayment'
         ? { ...o, ...shippingAddress(addr) } : o) }));
     },
-    setOrderPayMethod: (orderId, payMethod) => {
+    setOrderPayMethod: (orderId, payMethod, count = 3) => {
       set(s => ({ orders: s.orders.map(o => o.id === orderId && o.status === 'pendingPayment'
-        ? { ...o, payMethod } : o) }));
+        ? { ...o, payMethod, friendPay: undefined,
+          installments: payMethod === byInstallment ? splitInstallments(o.paidAmount, count) : undefined,
+          paidInstallments: payMethod === byInstallment ? 0 as const : undefined } : o) }));
+    },
+    requestFriendPay: (orderId, friendPay) => {
+      const order = get().orders.find(o => o.id === orderId);
+      if (!order || order.status !== 'pendingPayment' || order.friendPay ||
+          (order.payDeadline != null && order.payDeadline <= TimeService.now())) return false;
+      set(s => ({
+        chats: friendPayChats(s.chats, order, friendPay),
+        orders: s.orders.map(o => o.id === orderId ? {
+          ...o, payMethod: byFriend, friendPay, installments: undefined, paidInstallments: undefined,
+          payDeadline: o.payDeadline ?? TimeService.now() + 24 * 3600_000,
+        } : o),
+      }));
+      return true;
+    },
+    remindFriend: (orderId, channel) => {
+      const order = get().orders.find(o => o.id === orderId);
+      const request = order?.friendPay;
+      if (!order || !request || order.status !== 'pendingPayment' ||
+          (order.payDeadline != null && order.payDeadline <= TimeService.now())) return;
+      set(s => ({
+        chats: channel === '淘宝聊天' ? friendPayChats(s.chats, order, request, true) : s.chats,
+        orders: s.orders.map(o => o.id === orderId
+          ? { ...o, friendPay: { ...request, reminders: [...request.reminders, channel] } } : o),
+      }));
     },
     cancelOrder: (orderId, reason) => {
       if (!reason.trim()) return;
-      set(s => ({ orders: s.orders.map(o => o.id === orderId && o.status === 'pendingPayment'
-        ? { ...o, status: 'cancelled' as const, payDeadline: null, cancelReason: reason, cancelledAt: TimeService.now() }
+      const order = get().orders.find(o => o.id === orderId && o.status === 'pendingPayment');
+      if (!order) return;
+      set(s => ({
+        coupons: s.coupons.map(c => c.id === order.couponId ? { ...c, used: false } : c),
+        orders: s.orders.map(o => o.id === orderId && o.status === 'pendingPayment'
+        ? { ...o, status: 'cancelled' as const, friendPay: undefined, payDeadline: null, cancelReason: reason, cancelledAt: TimeService.now() }
         : o) }));
     },
     deleteCancelledOrder: (orderId) => {
@@ -225,12 +302,14 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
       const order = get().orders.find(o => o.id === orderId);
       if (!order || order.status !== 'pendingPayment') return false;
       const payMethod = order.payMethod ?? '支付宝';
+      if (payMethod === byFriend) return false;
       set((s) => ({
         orders: s.orders.map((o) =>
           o.id === orderId
             ? {
                 ...o,
                 status: 'pendingShip' as const,
+                paidInstallments: o.installments ? 1 as const : undefined,
                 payMethod,
                 paidAt: TimeService.now(),
                 payDeadline: null,
@@ -277,7 +356,7 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
     },
     submitRefund: (orderId, refundType, reason) => {
       const order = get().orders.find((o) => o.id === orderId);
-      if (!order) return;
+      if (!order || order.status === 'refunded') return;
       set((s) => ({
         refunds: [
           {
@@ -285,7 +364,7 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
             line: order.lines[0],
             shopName: order.shopName, shopBadge: order.shopBadge,
             refundType, reason,
-            amount: order.paidAmount,
+            amount: order.installments?.[0] ?? order.paidAmount,
             // 模拟秒批
             status: 'success' as const,
             createdAt: TimeService.now(),
@@ -293,7 +372,7 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
           ...s.refunds,
         ],
         orders: s.orders.map((o) =>
-          o.id === orderId ? { ...o, status: 'refunded' as const } : o,
+          o.id === orderId ? { ...o, status: 'refunded' as const, paidInstallments: o.installments ? 0 as const : undefined } : o,
         ),
       }));
     },
@@ -364,11 +443,24 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
       }));
       return chatId;
     },
-    sendChatMessage: (chatId, content) => {
+    shareToContact: (phone, name, cards) => {
+      if (!cards.length) return;
+      const chat = userChat(get().chats, phone);
+      const messages = cards.map(({ content, itemId }): TbChatMessage => ({
+        id: genId('m'), sender: 'me', type: itemId ? 'itemCard' : 'text',
+        itemId, content, timestamp: TimeService.now(),
+      }));
+      set(s => ({ chats: [
+        { ...chat, name, messages: [...chat.messages, ...messages] },
+        ...s.chats.filter(c => c.id !== chat.id),
+      ] }));
+    },
+    sendChatMessage: (chatId, content, orderId) => {
       const chat = get().chats.find((c) => c.id === chatId);
       if (!chat || !content.trim()) return;
       const mine: TbChatMessage = {
         id: genId('m'), sender: 'me', type: 'text', content: content.trim(),
+        ...(orderId && { orderId }),
         timestamp: TimeService.now(),
       };
       const replies: TbChatMessage[] = [];
@@ -378,9 +470,21 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
           timestamp: TimeService.now() + 1000,
         });
       } else if (chat.kind === 'shop') {
+        const order = get().orders.find(o => o.id === orderId && o.shopId === chat.shopId);
+        const tracking = order?.logistics.trackingNo;
+        let reply = '亲亲您好,客服这边收到啦,马上为您处理哦~';
+        if (order && /发货|物流|快递|咨询订单/.test(content)) {
+          if (order.status === 'refunded') reply = '该订单已退款，请在退款详情中查看。';
+          else if (order.status === 'cancelled') reply = '该订单已取消。';
+          else if (order.status === 'pendingPayment') reply = '该订单尚未付款，付款后安排发货。';
+          else if (tracking) reply = '物流信息：' + (order.logistics.company ?? '') + ' ' + tracking;
+          else reply = '该订单暂时没有物流单号，您可以在订单详情里查看进度。';
+        } else if (order && /退款|退货/.test(content)) {
+          reply = order.status === 'refunded' ? '已退款 ¥' + (order.installments?.[0] ?? order.paidAmount) : '请从该订单详情页提交退款申请。';
+        }
         replies.push({
           id: genId('m'), sender: 'peer', type: 'text',
-          content: '亲亲您好,客服这边收到啦,马上为您处理哦~',
+          content: reply,
           timestamp: TimeService.now() + 1000,
         });
       }
@@ -389,6 +493,11 @@ export const useTaobaoStore = createAppStoreWithActions<TaobaoState, TaobaoActio
           c.id === chatId ? { ...c, messages: [...c.messages, mine, ...replies] } : c,
         ),
       }));
+    },
+    sendChatPhoto: (chatId, shot) => {
+      const message: TbChatMessage = { id: genId('m'), sender: 'me', type: 'image', content: '[图片]',
+        screenshotId: shot.id, source: shot.source, timestamp: TimeService.now() };
+      set(s => ({ chats: s.chats.map(c => c.id === chatId ? { ...c, messages: [...c.messages, message] } : c) }));
     },
     sendChatItemCard: (chatId, itemId) => {
       set((s) => ({

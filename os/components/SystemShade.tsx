@@ -8,6 +8,7 @@ import * as TimeService from '../TimeService';
 import { SystemShadeService } from '../SystemShadeService';
 import { NotificationService } from '../NotificationService';
 import { QuickSettingsService } from '../QuickSettingsService';
+import { captureScreenshot } from '../screenshot';
 import StatusBarService from '../StatusBarService';
 import type {
   OSNotification,
@@ -566,8 +567,6 @@ const ControlCenterPanel: React.FC<{
     silent: locale === 'en' ? 'Silent' : '静音',
     flashlight: locale === 'en' ? 'Flashlight' : '手电筒',
     screenshot: locale === 'en' ? 'Screenshot' : '截屏',
-    screenshotDone: locale === 'en' ? 'Screenshot simulated' : '已模拟截屏',
-    screenshotHint: locale === 'en' ? '(Control Center demo)' : '（控制中心示意）',
     batterySaver: locale === 'en' ? 'Battery saver' : '省电模式',
     cast: locale === 'en' ? 'Cast' : '投屏',
     rotationLock: locale === 'en' ? 'Rotation lock' : '旋转锁定',
@@ -647,7 +646,7 @@ const ControlCenterPanel: React.FC<{
     { kind: 'toggle' as const, key: 'doNotDisturbEnabled' as const, activeIcon: 'text-red-500', icon: <BellOff size={22} />, label: shadeText.silent },
     { kind: 'toggle' as const, key: 'flashlightEnabled' as const, activeIcon: 'text-black', icon: <Zap size={22} />, label: shadeText.flashlight },
     // row 2
-    { kind: 'action' as const, id: 'screenshot', active: false, activeIcon: 'text-black', icon: <Scissors size={22} />, label: shadeText.screenshot, onClick: () => NotificationService.push({ title: shadeText.screenshotDone, body: shadeText.screenshotHint, read: true }) },
+    { kind: 'action' as const, id: 'screenshot', active: false, activeIcon: 'text-black', icon: <Scissors size={22} />, label: shadeText.screenshot, onClick: () => { onClose(); captureScreenshot(); } },
     { kind: 'toggle' as const, key: 'batterySaverEnabled' as const, activeIcon: 'text-black', icon: <BatteryCharging size={22} />, label: shadeText.batterySaver },
     { kind: 'toggle' as const, key: 'screenCastEnabled' as const, activeIcon: 'text-black', icon: <Cast size={22} />, label: shadeText.cast },
     { kind: 'toggle' as const, key: 'rotationLocked' as const, activeIcon: 'text-blue-500', icon: <Lock size={22} />, label: shadeText.rotationLock },
@@ -1171,6 +1170,7 @@ export const SystemShade: React.FC = () => {
   return (
     <div
       data-no-clipboard="true"
+      data-system-shade="true"
       className={`fixed inset-0 select-none ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
       style={{ zIndex: zIndexSystemShade }}
     >

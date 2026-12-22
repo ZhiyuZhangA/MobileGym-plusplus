@@ -1252,7 +1252,7 @@
       "status": "pendingPayment",
       "addressSnapshot": {
         "name": "沈青",
-        "phone": "138****0152",
+        "phone": "13800000152",
         "full": "江苏省无锡市新吴区梅村街道云溪正荣玺樾16幢602"
       },
       "payMethod": null,
@@ -1294,7 +1294,7 @@
       "status": "shipped",
       "addressSnapshot": {
         "name": "沈青",
-        "phone": "138****0152",
+        "phone": "13800000152",
         "full": "江苏省无锡市新吴区梅村街道云溪正荣玺樾16幢602"
       },
       "payMethod": "微信支付",
@@ -1336,7 +1336,7 @@
       "status": "shipped",
       "addressSnapshot": {
         "name": "沈青",
-        "phone": "138****0152",
+        "phone": "13800000152",
         "full": "江苏省无锡市新吴区梅村街道云溪正荣玺樾16幢602"
       },
       "payMethod": "支付宝",
@@ -1399,7 +1399,7 @@
       "status": "completed",
       "addressSnapshot": {
         "name": "沈青",
-        "phone": "138****0152",
+        "phone": "13800000152",
         "full": "江苏省无锡市新吴区梅村街道云溪正荣玺樾16幢602"
       },
       "payMethod": "支付宝",
@@ -1447,7 +1447,7 @@
       "status": "completed",
       "addressSnapshot": {
         "name": "沈青",
-        "phone": "138****0152",
+        "phone": "13800000152",
         "full": "上海市上海市闵行区莘庄镇七莘路765弄东苑新天地公寓207"
       },
       "payMethod": "支付宝",

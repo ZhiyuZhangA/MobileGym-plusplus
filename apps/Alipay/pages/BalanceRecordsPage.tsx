@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { IcNavBack, IcEye } from '../res/icons';
 import * as TimeService from '../../../os/TimeService';
 import { useAlipayStore } from '../state';
+import { balanceEntries } from '../utils/bills';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
 import { DefaultAvatar } from '../components/DefaultAvatar';
 import { getBillDisplayTitle } from '../utils/bills';
@@ -26,7 +27,7 @@ export const BalanceRecordsPage: React.FC = () => {
 
   // 首先计算完整列表的余额变化，无论当前tab是什么
   const fullSorted = React.useMemo(() => {
-    return [...transferRecords].sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0));
+    return balanceEntries(transferRecords).sort((a, b) => b.timestamp - a.timestamp);
   }, [transferRecords]);
 
   // 计算每条记录后的余额

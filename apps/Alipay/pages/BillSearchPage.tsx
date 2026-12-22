@@ -1,4 +1,6 @@
 import React from 'react';
+import { usePageState } from '@/os/hooks/usePageState';
+import { useSearchParams } from 'react-router-dom';
 import { useLocale } from '@/apps/Alipay/locale';
 import * as TimeService from '../../../os/TimeService';
 import { DefaultAvatar } from '../components/DefaultAvatar';
@@ -90,18 +92,23 @@ export const BillSearchPage: React.FC = () => {
   const addBillSearchHistory = useAlipayStore(state => state.addBillSearchHistory);
   const clearBillSearchHistory = useAlipayStore(state => state.clearBillSearchHistory);
 
-  const [query, setQuery] = React.useState('');
+  const [params, setParams] = useSearchParams();
+  const [query, setText] = usePageState('query', params.get('q') ?? '');
+  const setQuery = (value: string) => {
+    setText(value);
+    setParams(value ? { q: value } : {}, { replace: true });
+  };
   const inputRef = React.useRef<HTMLInputElement>(null);
   const now = TimeService.getDate();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
   const keyword = query.trim();
 
-  const [isMonthPickerOpen, setIsMonthPickerOpen] = React.useState(false);
-  const [selectedYear, setSelectedYear] = React.useState(currentYear);
-  const [selectedMonth, setSelectedMonth] = React.useState(currentMonth);
-  const [singleMonthMode, setSingleMonthMode] = React.useState(false);
-  const yearOptions = React.useMemo(() => [2024, 2025, 2026], []);
+  const [isMonthPickerOpen, setIsMonthPickerOpen] = usePageState('monthPicker', false);
+  const [selectedYear, setSelectedYear] = usePageState('year', currentYear);
+  const [selectedMonth, setSelectedMonth] = usePageState('month', currentMonth);
+  const [singleMonthMode, setSingleMonthMode] = usePageState('monthOnly', false);
+  const yearOptions = React.useMemo(() => Array.from({ length: 11 }, (_, i) => currentYear - 10 + i), [currentYear]);
   const monthOptions = React.useMemo(() => Array.from({ length: 12 }, (_, index) => index + 1), []);
   const yearRef = React.useRef<HTMLDivElement>(null);
   const monthRef = React.useRef<HTMLDivElement>(null);

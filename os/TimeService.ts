@@ -31,6 +31,43 @@ export interface TimeConfig {
     flowing?: boolean;
     /** Speed multiplier. 1 = real-time, 100 = 100x faster. Default 1. */
     speed?: number;
+    timezone?: string;
+}
+
+let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+let calendar = makeCalendar(timezone);
+const clockListeners = new Set<() => void>();
+
+function makeCalendar(timeZone: string) {
+    return new Intl.DateTimeFormat('en-GB', {
+        timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    });
+}
+
+export function subscribeClock(fn: () => void) {
+    clockListeners.add(fn);
+    return () => { clockListeners.delete(fn); };
+}
+
+export function getTimezone(): string { return timezone; }
+
+export function setTimezone(zone: string) {
+    if (zone === timezone) return;
+    calendar = makeCalendar(zone); // validate before publishing
+    timezone = zone;
+    emitTimeSetBroadcast();
+}
+
+/** Local calendar fields on the phone, independent of the browser host. */
+export function calendarParts(timestamp = now()) {
+    const fields: Record<string, number> = {};
+    for (const {type, value} of calendar.formatToParts(timestamp)) {
+        if (type !== 'literal') fields[type] = Number(value);
+    }
+    const {year, month, day, hour, minute, second} = fields;
+    const dayNumber = Date.UTC(year, month - 1, day) / 86400000;
+    return {year, month, day, hour, minute, second, dayNumber};
 }
 
 // Initialize from SIMULATOR_CONFIG at module load time so that eager-loaded app
@@ -78,7 +115,7 @@ function resetTimeTickScheduler(): void {
 
     const cur = now();
     const next = Math.floor(cur / 60000) * 60000 + 60000;
-    const delay = Math.max(0, Math.min(60000, next - cur));
+    const delay = Math.max(1, Math.min(60000, (next - cur) / speedMultiplier));
 
     timeTickTimer = window.setTimeout(() => {
         timeTickTimer = null;
@@ -93,6 +130,7 @@ function resetTimeTickScheduler(): void {
 }
 
 function emitTimeSetBroadcast() {
+    for (const notify of clockListeners) notify();
     BroadcastBus.sendBroadcast({
         action: ACTION_TIME_SET,
         extras: {
@@ -134,6 +172,10 @@ function parseTime(time: string | number | undefined): number | undefined {
  * Initialize the time service with a configuration
  */
 export function initTimeService(config: TimeConfig): void {
+    if (config.timezone) {
+        calendar = makeCalendar(config.timezone);
+        timezone = config.timezone;
+    }
     timeConfig = { flowing: true, ...config };
     speedMultiplier = config.speed ?? 1;
     parsedSimulatedTime = parseTime(config.simulatedTime);
@@ -159,7 +201,7 @@ export function initTimeService(config: TimeConfig): void {
  * Get the current system time configuration
  */
 export function getTimeConfig(): TimeConfig & { speed: number } {
-    return { ...timeConfig, speed: speedMultiplier };
+    return { ...timeConfig, speed: speedMultiplier, timezone };
 }
 
 /**
@@ -197,7 +239,10 @@ export function useSimulatedTime(time: string | number, flowing = true): void {
  * No-op if not in simulated mode.
  */
 export function setFlowing(flowing: boolean): void {
-    if (timeConfig.mode !== 'simulated' || parsedSimulatedTime === undefined) return;
+    if (timeConfig.mode !== 'simulated' || parsedSimulatedTime === undefined) {
+        if (!flowing) useSimulatedTime(now(), false);
+        return;
+    }
 
     const wasFlowing = timeConfig.flowing !== false;
     if (wasFlowing === flowing) return;
@@ -220,7 +265,7 @@ export function setFlowing(flowing: boolean): void {
  * Re-anchors the current time so there's no jump when changing speed.
  */
 export function setSpeed(speed: number): void {
-    if (speed <= 0) {
+    if (!Number.isFinite(speed) || speed <= 0) {
         console.error(`[TimeService] Invalid speed: ${speed}, must be > 0`);
         return;
     }
@@ -375,8 +420,8 @@ export function resolveDataTimestamp(raw: string | number): number {
  * Format time for display (HH:MM)
  */
 export function formatTime(): string {
-    const d = getDate();
-    return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+    const {hour, minute} = calendarParts();
+    return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
 function getIntlLocale(): string {
@@ -386,19 +431,21 @@ function getIntlLocale(): string {
 function formatDateByLocale(date: Date): string {
     if (getLocale() === 'en') {
         return new Intl.DateTimeFormat('en-US', {
+            timeZone: timezone,
             month: 'short',
             day: 'numeric',
         }).format(date);
     }
-    return `${date.getMonth() + 1}月${date.getDate()}日`;
+    const {month, day} = calendarParts(date.getTime());
+    return `${month}月${day}日`;
 }
 
 function formatWeekdayByLocale(date: Date): string {
     if (getLocale() === 'en') {
-        return new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(date);
+        return new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: timezone }).format(date);
     }
     const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-    return days[date.getDay()];
+    return days[new Date(calendarParts(date.getTime()).dayNumber * 86400000).getUTCDay()];
 }
 
 export function formatDate(): string {
@@ -410,15 +457,15 @@ export function getDayOfWeek(): string {
 }
 
 export function formatDateTimeForLocale(date: Date, options?: Intl.DateTimeFormatOptions): string {
-    return new Intl.DateTimeFormat(getIntlLocale(), options).format(date);
+    return new Intl.DateTimeFormat(getIntlLocale(), {timeZone: timezone, ...options}).format(date);
 }
 
 /**
  * Format date for display (M月D日)
  */
 export function formatDateCN(): string {
-    const d = getDate();
-    return `${d.getMonth() + 1}月${d.getDate()}日`;
+    const {month, day} = calendarParts();
+    return `${month}月${day}日`;
 }
 
 /**
@@ -426,16 +473,16 @@ export function formatDateCN(): string {
  * Useful for storing timestamps in human-readable format
  */
 export function getISOString(): string {
-    const d = getDate();
+    const d = calendarParts();
     const pad = (n: number) => n.toString().padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    return `${d.year}-${pad(d.month)}-${pad(d.day)}T${pad(d.hour)}:${pad(d.minute)}:${pad(d.second)}`;
 }
 
 /**
  * Get today's date string (YYYY-MM-DD)
  */
 export function getToday(): string {
-    return getDate().toISOString().split('T')[0];
+    return getISOString().split('T')[0];
 }
 
 /**
@@ -443,7 +490,7 @@ export function getToday(): string {
  */
 export function getDayOfWeekCN(): string {
     const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-    return days[getDate().getDay()];
+    return days[new Date(calendarParts().dayNumber * 86400000).getUTCDay()];
 }
 
 // Capture boot time after eager init so data/index.ts resolvers see the correct value.
@@ -463,6 +510,7 @@ if (typeof window !== 'undefined') {
         setSimulatedTime: useSimulatedTime,
         setFlowing,
         setSpeed,
+        setTimezone,
         getSpeed,
         getConfig: getTimeConfig,
     };

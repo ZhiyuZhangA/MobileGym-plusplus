@@ -1,5 +1,6 @@
 import { useRedBookStrings } from '../../hooks/useRedBookStrings';
 import React, { useState } from 'react';
+import { commitDraft } from '../../backend';
 import { IcNavBack, IcHash, IcAt, IcChart } from '../../res/icons';
 const ChevronLeft = IcNavBack, Hash = IcHash, AtSign = IcAt, BarChart2 = IcChart;
 import { useRedBookStore } from '../../state';
@@ -14,11 +15,12 @@ export const PublishTextFinalPage: React.FC = () => {
 
   const handlePublish = () => {
     updatePublishDraft({ text: content, title });
-    addNote({
+    commitDraft(['publish'], () => addNote({
       title: title.trim(),
       content: content.trim(),
       images: publishDraft.images,
-    });
+    }));
+    useRedBookStore.getState().resetPublishDraft();
     back(3);
   };
 
@@ -71,7 +73,10 @@ export const PublishTextFinalPage: React.FC = () => {
         <textarea
           className="mt-4 w-full min-h-[120px] text-[15px] text-app-text outline-none resize-none"
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={(e) => {
+            setContent(e.target.value);
+            updatePublishDraft({ text: e.target.value });
+          }}
         />
 
         <div className="mt-4 flex items-center gap-3">

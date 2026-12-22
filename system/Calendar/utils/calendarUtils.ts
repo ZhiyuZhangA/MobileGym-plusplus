@@ -6,6 +6,7 @@
 
 import { getCalendarDateInfo, resolveLunarDate, ganZhiYear, zodiacAnimal, type CalendarDateInfo } from '../data/calendarData2026';
 import * as TimeService from '@/os/TimeService';
+import { displayDate } from '../clock';
 import type { CalendarEvent } from '../types';
 
 // ============================================================
@@ -119,7 +120,7 @@ export const getWeekNumber = (date: Date): number => {
 //  Date helpers
 // ============================================================
 export const isToday = (d: Date): boolean => {
-    const now = TimeService.getDate();
+    const now = displayDate();
     return isSameDay(d, now);
 };
 
@@ -139,12 +140,12 @@ export const buildEventDateKeySet = (events: CalendarEventTimeRange[]): Set<stri
     const keys = new Set<string>();
 
     for (const event of events) {
-        const startDay = TimeService.fromTimestamp(event.startTs);
+        const startDay = displayDate(event.startTs);
         startDay.setHours(0, 0, 0, 0);
 
         // `endTs` 视为开区间边界；减 1ms 可避免整天事件误标到下一天。
         const endInclusiveTs = Math.max(event.startTs, event.endTs - 1);
-        const endDay = TimeService.fromTimestamp(endInclusiveTs);
+        const endDay = displayDate(endInclusiveTs);
         endDay.setHours(0, 0, 0, 0);
 
         for (

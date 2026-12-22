@@ -1,5 +1,7 @@
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import React from 'react';
+import { useTransferChats } from '../hooks/useTransferChats';
+import { usePageState } from '@/os/hooks/usePageState';
 import { IcUserAdd, IcAdd, IcSearch, IcBell, IcHeadphone, IcGift, IcAt, IcCard, IcTransfer, IcBroom } from '../res/icons';
 import { useAlipayStore, computeUnread } from '../state';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
@@ -33,15 +35,14 @@ function formatConvTime(ts: number, isEnglish: boolean): string {
 }
 
 export const MessagesPage: React.FC = () => {
-  const conversations = useAlipayStore(s => s.conversations);
-  const chatHistory = useAlipayStore(s => s.chatHistory);
+  const { conversations, chatHistory } = useTransferChats();
   const markAllRead = useAlipayStore(s => s.markAllConversationsRead);
   const { bindTap } = useAlipayGestures();
   const s = useAlipayStrings();
   const locale = useLocale();
   const isEnglish = locale === 'en';
 
-  const [query, setQuery] = React.useState('');
+  const [query, setQuery] = usePageState('query', '');
 
   const sorted = React.useMemo(() => {
     const sticky = conversations.filter(c => c.isSticky);

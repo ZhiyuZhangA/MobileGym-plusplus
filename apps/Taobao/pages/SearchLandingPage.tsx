@@ -47,7 +47,7 @@ export default function SearchLandingPage() {
   const suggests = q.trim()
     ? [
         ...new Set(
-          [...discover, ...hot, ...items.map((i) => i.title.split(' ')[0] + ' ' + i.title.split(' ')[1])]
+          [...discover, ...hot, ...items.flatMap(i => [i.title.split(' ').slice(0, 2).join(' '), ...(i.keywords ?? [])])]
             .filter((w) => w.toLowerCase().includes(q.trim().toLowerCase())),
         ),
       ].slice(0, 10)

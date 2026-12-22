@@ -10,6 +10,7 @@ import { manifest } from './manifest';
 import { MAIN_TABS } from './constants';
 import { useTaobaoStore } from './state';
 import { useTaobaoGestures } from './hooks/useTaobaoGestures';
+import { describeTaobaoPage } from './context';
 import { useStrings } from './hooks/useStrings';
 import { colors, colorsDark } from './res/colors';
 import { dimens } from './res/dimens';
@@ -29,6 +30,7 @@ import OrderConfirmPage from './pages/OrderConfirmPage';
 import PaySuccessPage from './pages/PaySuccessPage';
 import OrdersPage from './pages/OrdersPage';
 import OrderDetailPage from './pages/OrderDetailPage';
+import { FriendPayPage, FriendPayWaitingPage } from './pages/FriendPayPage';
 import LogisticsPage from './pages/LogisticsPage';
 import RefundFormPage from './pages/RefundFormPage';
 import ReviewCenterPage from './pages/ReviewCenterPage';
@@ -76,6 +78,7 @@ function TaobaoNavigationHandler() {
   }, []);
 
   useAppNavigationHandler(manifest.id, {
+    describePage: describeTaobaoPage,
     onBack: handleBackPress,
     // Old snapshots lack navigation history. Both address editors open from
     // the address list, but the original entry point beyond it is unknown.
@@ -182,6 +185,8 @@ function AppShell() {
           <Route path="/shop/:shopId" element={<ShopPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/order/confirm" element={<OrderConfirmPage />} />
+          <Route path="/order/help" element={<FriendPayPage />} />
+          <Route path="/order/help/wait/:orderId" element={<FriendPayWaitingPage />} />
           <Route path="/order/success/:orderId" element={<PaySuccessPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:orderId" element={<OrderDetailPage />} />

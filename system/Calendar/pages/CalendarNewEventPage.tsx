@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { IcNavForward, IcCalendarDays, IcCake, IcBookmark, IcTimer } from '../res/icons';
 import { MaskIcon } from '../components/MaskIcon';
@@ -11,7 +11,9 @@ import { strings } from '../res/strings';
 import { stringsEn } from '../res/strings.en';
 import { useAppStrings } from '@/os/useAppStrings';
 import { useCalendarGestures } from '../hooks/useCalendarGestures';
-import * as TimeService from '@/os/TimeService';
+import { usePageState } from '@/os/hooks/usePageState';
+import { calendarDrafts } from '../backend';
+import { atTime, displayDate, midnight, timeText } from '../clock';
 import { parseCalendarDraftRoute } from '@/app_tools/apps/calendar/draftRoute';
 const calIcon = (name: string) => name ? `/@app-assets/Calendar/icons/${name}.svg` : '';
 
@@ -46,13 +48,26 @@ export const CalendarNewEventPage: React.FC = () => {
       [searchKey],
     );
 
-    const [eventType, setEventType] = useState<CalendarEventType>('event');
-    const [title, setTitle] = useState('');
-    const [notes, setNotes] = useState('');
-    const [isAllDay, setIsAllDay] = useState(false);
-    const [isAlarm, setIsAlarm] = useState(false);
-    const [reminderMinutesBefore, setReminderMinutesBefore] = useState<number | null>(0);
-    const [reminderSheetOpen, setReminderSheetOpen] = useState(false);
+    const scope = eventId ? ['events', eventId] : ['new'];
+    const initial = existing ?? toolDraft;
+    const initialStart = initial?.startTs ?? midnight(selectedDate) + 30 * 60000;
+    const initialEnd = initial?.endTs ?? initialStart + 60 * 60000;
+    const reminder = settings.defaultReminder;
+    const defaultMinutes = reminder === '1_day_before' ? 1440 : parseInt(reminder, 10);
+    const { useDraftField } = calendarDrafts;
+    const [eventType, setEventType] = useDraftField<CalendarEventType>(scope, 'eventType', existing?.type ?? 'event');
+    const [title, setTitle] = useDraftField(scope, 'title', initial?.title ?? '');
+    const [notes, setNotes] = useDraftField(scope, 'notes', initial?.description ?? '');
+    const [location, setLocation] = useDraftField(scope, 'location', existing?.location ?? '');
+    const [isAllDay, setIsAllDay] = useDraftField(scope, 'isAllDay', initial?.allDay ?? false);
+    const [isAlarm, setIsAlarm] = useDraftField(scope, 'isAlarm', existing?.alarmEnabled ?? false);
+    const [reminderMinutesBefore, setReminderMinutesBefore] = useDraftField<number | null>(
+        scope, 'reminderMinutesBefore', existing ? existing.reminderMinutesBefore ?? null : defaultMinutes);
+    const [reminderSheetOpen, setReminderSheetOpen] = usePageState('reminderSheetOpen', false);
+    const [startTs, setStartTs] = useDraftField(scope, 'startTs', initialStart);
+    const [endTs, setEndTs] = useDraftField(scope, 'endTs', initialEnd);
+    const [startTimeInput, setStartTimeInput] = useDraftField(scope, 'startTimeInput', timeText(initialStart));
+    const [endTimeInput, setEndTimeInput] = useDraftField(scope, 'endTimeInput', timeText(initialEnd));
     const [toast, setToast] = useState<{ visible: boolean; message: string }>({ visible: false, message: '' });
 
     const showToast = (message: string) => {
@@ -60,14 +75,9 @@ export const CalendarNewEventPage: React.FC = () => {
         window.setTimeout(() => setToast({ visible: false, message: '' }), 1200);
     };
 
-    const [startTs, setStartTs] = useState(() => selectedDate.getTime() + 30 * 60 * 1000);
-    const [endTs, setEndTs] = useState(() => selectedDate.getTime() + 90 * 60 * 1000);
-    const [startTimeInput, setStartTimeInput] = useState('');
-    const [endTimeInput, setEndTimeInput] = useState('');
-
     const parseTimeInput = (v: string): { hour: number; minute: number } | null => {
         const str = String(v || '').trim();
-        const m = str.match(/^(\d{1,2})\s*:\s*(\d{1,2})$/);
+        const m = str.match(/^(\d{1,2})\s*:\s*(\d{1,2})$/) ?? str.match(/^(\d{1,2})(\d{2})$/);
         if (!m) return null;
         const h = Number(m[1]);
         const mi = Number(m[2]);
@@ -77,84 +87,23 @@ export const CalendarNewEventPage: React.FC = () => {
         return { hour: h, minute: mi };
     };
 
-    const syncTimeInputs = (st: number, et: number) => {
-        const sd = TimeService.fromTimestamp(st);
-        const ed = TimeService.fromTimestamp(et);
-        const sh = String(sd.getHours()).padStart(2, '0');
-        const sm = String(sd.getMinutes()).padStart(2, '0');
-        const eh = String(ed.getHours()).padStart(2, '0');
-        const em = String(ed.getMinutes()).padStart(2, '0');
-        setStartTimeInput(`${sh}:${sm}`);
-        setEndTimeInput(`${eh}:${em}`);
+    const setRange = (start: number, end: number) => {
+        setStartTs(start);
+        setEndTs(end);
+        setStartTimeInput(timeText(start));
+        setEndTimeInput(timeText(end));
     };
 
-    useEffect(() => {
-        if (!existing) return;
-        setEventType(existing.type);
-        setTitle(existing.title);
-        setNotes(existing.description ?? '');
-        setIsAllDay(existing.allDay);
-        setIsAlarm(Boolean(existing.alarmEnabled));
-        setReminderMinutesBefore(existing.reminderMinutesBefore ?? 0);
-        setStartTs(existing.startTs);
-        setEndTs(existing.endTs);
-        syncTimeInputs(existing.startTs, existing.endTs);
-    }, [existing]);
-
-    useEffect(() => {
-        if (existing) return;
-        // Keep draft aligned with currently selected day
-        const st = selectedDate.getTime() + 30 * 60 * 1000;
-        const et = selectedDate.getTime() + 90 * 60 * 1000;
-        setStartTs(st);
-        setEndTs(et);
-        syncTimeInputs(st, et);
-    }, [existing, selectedDate]);
-
-    useEffect(() => {
-        if (existing || !toolDraft) return;
-        setEventType('event');
-        setTitle(toolDraft.title);
-        setNotes(toolDraft.description ?? '');
-        setIsAllDay(toolDraft.allDay);
-        setStartTs(toolDraft.startTs);
-        setEndTs(toolDraft.endTs);
-        syncTimeInputs(toolDraft.startTs, toolDraft.endTs);
-    }, [existing, toolDraft]);
-
-    useEffect(() => {
-        if (existing) return;
-        const v = settings.defaultReminder;
-        const minutes =
-            v === '0_minutes_before'
-                ? 0
-                : v === '5_minutes_before'
-                  ? 5
-                  : v === '15_minutes_before'
-                    ? 15
-                    : v === '30_minutes_before'
-                      ? 30
-                      : v === '60_minutes_before'
-                        ? 60
-                        : v === '1_day_before'
-                          ? 24 * 60
-                          : 0;
-        setReminderMinutesBefore(minutes);
-    }, [existing, settings.defaultReminder]);
-
-    useEffect(() => {
-        if (!isAllDay) return;
-        const dayStart = TimeService.fromTimestamp(startTs);
-        dayStart.setHours(0, 0, 0, 0);
-        const nextDay = TimeService.fromTimestamp(dayStart.getTime());
-        nextDay.setDate(dayStart.getDate() + 1);
-        setStartTs(dayStart.getTime());
-        setEndTs(nextDay.getTime());
-        syncTimeInputs(dayStart.getTime(), nextDay.getTime());
-    }, [isAllDay]);
+    const toggleAllDay = (enabled: boolean) => {
+        setIsAllDay(enabled);
+        const day = displayDate(startTs);
+        if (enabled) setRange(midnight(day), midnight(day, 1));
+        else if (!initial?.allDay) setRange(initialStart, initialEnd);
+        else setRange(atTime(day, 9, 0), atTime(day, 10, 0));
+    };
 
     const formatCN = (ts: number) => {
-        const d = TimeService.fromTimestamp(ts);
+        const d = displayDate(ts);
         const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
         const hh = String(d.getHours()).padStart(2, '0');
         const mm = String(d.getMinutes()).padStart(2, '0');
@@ -164,37 +113,29 @@ export const CalendarNewEventPage: React.FC = () => {
     const startText = formatCN(startTs);
     const endText = formatCN(endTs);
 
-    const applyStartTimeInput = () => {
-        if (isAllDay) return;
-        const parsed = parseTimeInput(startTimeInput);
-        if (!parsed) {
-            showToast(s.toast_invalid_start_time);
-            syncTimeInputs(startTs, endTs);
+    // Parse partial text only on blur or save. A restored half-entered time must stay editable.
+    const resolveRange = () => {
+        if (isAllDay) return [startTs, endTs] as const;
+        const start = parseTimeInput(startTimeInput);
+        const end = parseTimeInput(endTimeInput);
+        if (!start || !end) {
+            showToast(!start ? s.toast_invalid_start_time : s.toast_invalid_end_time);
             return;
         }
-        const d = TimeService.fromTimestamp(startTs);
-        d.setHours(parsed.hour, parsed.minute, 0, 0);
-        const newTs = d.getTime();
-        const duration = Math.max(endTs - startTs, 0);
-        const newEndTs = newTs + duration;
-        setStartTs(newTs);
-        setEndTs(newEndTs);
-        syncTimeInputs(newTs, newEndTs);
-    };
-
-    const applyEndTimeInput = () => {
-        if (isAllDay) return;
-        const parsed = parseTimeInput(endTimeInput);
-        if (!parsed) {
+        const st = startTimeInput === timeText(startTs) ? startTs : atTime(displayDate(startTs), start.hour, start.minute);
+        const et = endTimeInput === timeText(endTs) ? st + (endTs - startTs) : atTime(displayDate(endTs), end.hour, end.minute);
+        if (et <= st) {
             showToast(s.toast_invalid_end_time);
-            syncTimeInputs(startTs, endTs);
             return;
         }
-        const d = TimeService.fromTimestamp(endTs);
-        d.setHours(parsed.hour, parsed.minute, 0, 0);
-        const clamped = Math.max(d.getTime(), startTs);
-        setEndTs(clamped);
-        syncTimeInputs(startTs, clamped);
+        return [st, et] as const;
+    };
+    const applyTimeInput = (e: React.FocusEvent<HTMLInputElement>) => {
+        // Do not rewrite the other input as it receives focus and selects its text.
+        if (e.relatedTarget instanceof HTMLInputElement &&
+            ['startTimeInput', 'endTimeInput'].includes(e.relatedTarget.dataset.action ?? '')) return;
+        const range = resolveRange();
+        if (range) setRange(...range);
     };
 
     const reminderLabel = useMemo(() => {
@@ -211,26 +152,28 @@ export const CalendarNewEventPage: React.FC = () => {
             showToast(s.validation_title_required);
             return;
         }
+        const range = resolveRange();
+        if (!range || (eventId && !existing)) return;
         const payload = {
             type: eventType,
             title: t,
-            description: notes.trim() || undefined,
-            location: undefined,
+            description: notes.trim(),
+            location: location.trim(),
             allDay: isAllDay,
-            startTs,
-            endTs,
+            startTs: range[0],
+            endTs: range[1],
             reminderMinutesBefore,
             alarmEnabled: isAlarm,
-            calendarAccount: s.default_account,
-            color: undefined,
+            calendarAccount: existing?.calendarAccount ?? s.default_account,
+            color: existing?.color ?? null,
         };
 
-        const id = editing && eventId ? eventId : createEvent(payload);
-        if (editing && eventId) updateEvent(eventId, payload);
-        // Jump back to event day
-        setSelectedDate(TimeService.fromTimestamp(startTs));
-        if (editing) go('event.open', { eventId: id });
-        else if (toolDraft) go('home.open');
+        calendarDrafts.commitDraft(scope, () => {
+            if (eventId) updateEvent(eventId, payload);
+            else createEvent(payload);
+        });
+        setSelectedDate(displayDate(range[0]));
+        if (toolDraft) go('home.open');
         else back();
     };
 
@@ -253,12 +196,12 @@ export const CalendarNewEventPage: React.FC = () => {
             />
             {/* Header: X  ...  ✓ */}
             <div className="flex items-center justify-between px-4 pt-10 pb-1 shrink-0">
-                <button {...bindBack()} className="p-2 text-black dark:text-white">
+                <button aria-label="取消编辑" {...bindBack()} className="p-2 text-black dark:text-white">
                     <span className="text-gray-700 dark:text-gray-200">
                         <MaskIcon src={calIcon('miuix_action_icon_immersion_close_light')} size={22} />
                     </span>
                 </button>
-                <button onClick={handleSave} className="p-2 text-black dark:text-white">
+                <button aria-label="保存日程" data-keep-keyboard="true" onPointerDown={e => e.preventDefault()} onClick={handleSave} className="p-2 text-black dark:text-white">
                     <span className="text-gray-700 dark:text-gray-200">
                         <MaskIcon src={calIcon('miuix_action_icon_immersion_done_light')} size={22} />
                     </span>
@@ -266,7 +209,7 @@ export const CalendarNewEventPage: React.FC = () => {
             </div>
 
             {/* Scrollable body */}
-            <div className="flex-1 overflow-y-auto px-5">
+            <div data-scroll-container="editor" className="flex-1 overflow-y-auto px-5">
                 {/* Title */}
                 <h1 className="text-3xl font-normal text-black dark:text-white mb-4">{editing ? s.edit_event : s.create_event}</h1>
 
@@ -290,7 +233,7 @@ export const CalendarNewEventPage: React.FC = () => {
                 {/* Title input */}
                 <input
                     type="text"
-                    value={title}
+                    data-action="title" value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder={s.label_title}
                     className="w-full text-lg py-3 bg-transparent outline-none placeholder-gray-300 dark:placeholder-gray-600 text-black dark:text-white border-b border-gray-100 dark:border-gray-800"
@@ -300,7 +243,7 @@ export const CalendarNewEventPage: React.FC = () => {
                 <div className="divide-y divide-gray-100 dark:divide-gray-800">
                     {/* All day */}
                     <Row label={s.label_all_day}>
-                        <Toggle value={isAllDay} onChange={setIsAllDay} />
+                        <Toggle value={isAllDay} onChange={toggleAllDay} />
                     </Row>
 
                     {/* Start time */}
@@ -310,12 +253,11 @@ export const CalendarNewEventPage: React.FC = () => {
                                 <div className="text-sm text-app-text-muted">{startText.date}</div>
                             </div>
                             <input
-                                value={isAllDay ? s.label_all_day_value : startTimeInput}
+                                data-action="startTimeInput" value={isAllDay ? s.label_all_day_value : startTimeInput}
                                 onChange={(e) => setStartTimeInput(e.target.value)}
-                                onBlur={applyStartTimeInput}
+                                onBlur={applyTimeInput}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter') {
-                                        applyStartTimeInput();
                                         e.currentTarget.blur();
                                     }
                                 }}
@@ -334,12 +276,11 @@ export const CalendarNewEventPage: React.FC = () => {
                                 <div className="text-sm text-app-text-muted">{endText.date}</div>
                             </div>
                             <input
-                                value={isAllDay ? s.label_all_day_value : endTimeInput}
+                                data-action="endTimeInput" value={isAllDay ? s.label_all_day_value : endTimeInput}
                                 onChange={(e) => setEndTimeInput(e.target.value)}
-                                onBlur={applyEndTimeInput}
+                                onBlur={applyTimeInput}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter') {
-                                        applyEndTimeInput();
                                         e.currentTarget.blur();
                                     }
                                 }}
@@ -373,10 +314,14 @@ export const CalendarNewEventPage: React.FC = () => {
                     </Row>
                 </div>
 
+                <input type="text" data-action="location" aria-label="地点" placeholder="地点"
+                    value={location} onChange={e => setLocation(e.target.value)}
+                    className="w-full text-lg py-3 bg-transparent outline-none text-black dark:text-white border-b border-gray-100 dark:border-gray-800" />
+
                 {/* Notes */}
                 <input
                     type="text"
-                    value={notes}
+                    data-action="notes" value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder={s.label_notes}
                     className="w-full text-lg py-4 bg-transparent outline-none placeholder-gray-300 dark:placeholder-gray-600 text-black dark:text-white border-b border-gray-100 dark:border-gray-800"
@@ -386,7 +331,7 @@ export const CalendarNewEventPage: React.FC = () => {
                 <div className="flex items-center justify-between py-4">
                     <span className="text-lg text-black dark:text-white">{s.label_calendar_account}</span>
                     <div className="flex items-center gap-1">
-                        <span className="text-gray-400">{s.default_account}</span>
+                        <span className="text-gray-400">{existing?.calendarAccount ?? s.default_account}</span>
                         <IcNavForward size={18} className="text-gray-300" />
                     </div>
                 </div>

@@ -669,9 +669,8 @@ export const strings = {
   totalLabel: '合计',
   payAlipay: '支付宝',
   payInstallment: '分期付款',
-  payHuabeiInstallment: '花呗分期',
   payAskFriend: '找朋友帮忙付',
-  installmentSubsidyText: '国家贴息 最高3期免息',
+  installmentSubsidyText: '3 / 6 / 12 期免息',
   totalItemsCountFmt: '共{count}件',
   payNowFmt: '¥{amount} 立即支付',
 

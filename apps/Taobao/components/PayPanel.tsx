@@ -5,12 +5,12 @@ import { useStrings } from '../hooks/useStrings';
 import type { TaobaoStringKey } from '../res/strings';
 import { PayPinCapture } from '@/os/components/PayPinCapture';
 import { usePageState } from '@/os/hooks/usePageState';
+import { useAlipayStore } from '@/apps/Alipay/state';
 
 const CHANNEL_KEYS: TaobaoStringKey[] = ['payChannelBankCard', 'payChannelHuabei', 'payChannelFamilyCard'];
 
 /**
- * 支付密码弹层(模拟,IMG_8746)。任意 6 位密码即支付成功。
- * 输满 6 位 → onSuccess;关闭 → onClose(订单留在待付款,spec judge)。
+ * 非支付宝渠道的本地模拟弹层，与收银台共用任务配置的模拟密码。
  */
 export function PayPanel({
   amount, method, onSuccess, onClose,
@@ -23,16 +23,20 @@ export function PayPanel({
   const { bindTap } = useTaobaoGestures();
   const s = useStrings();
   const [digits, setDigits] = usePageState('payDigits', '');
+  const expected = useAlipayStore(st => st.userInfo.paymentPassword);
+  const [failedInput, setFailedInput] = usePageState<string | undefined>('failedInput', undefined);
   const [channel, setChannel] = usePageState('payChannel', 0);
   const channels = CHANNEL_KEYS.map((k) => s[k]);
   const doneRef = useRef(false);
 
   const apply = (next: string) => {
     const clipped = next.replace(/\D/g, '').slice(0, 6);
-    setDigits(clipped);
-    if (clipped.length === 6 && !doneRef.current) {
+    const wrong = clipped.length === 6 && clipped !== expected;
+    setFailedInput(wrong ? clipped : undefined);
+    setDigits(wrong ? '' : clipped);
+    if (clipped.length === 6 && !wrong && !doneRef.current) {
       doneRef.current = true;
-      window.setTimeout(onSuccess, 250);
+      onSuccess();
     }
   };
 
@@ -85,6 +89,7 @@ export function PayPanel({
           ))}
         </div>
 
+        {failedInput && <div className="text-center text-red-500 text-sm" role="alert">支付密码不正确</div>}
         {/* 数字键盘 */}
         <div
           {...bindTap({ kind: 'action', id: 'pay.password.input' }, { onTrigger: () => {} })}

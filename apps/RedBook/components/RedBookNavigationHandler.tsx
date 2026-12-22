@@ -3,6 +3,42 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { UNSAFE_NavigationContext, useLocation, useNavigate } from 'react-router-dom';
 import { useAppNavigationHandler } from '../../../os/hooks/useAppNavigationHandler';
 import { realNow } from '../../../os/TimeService';
+import { matchPath } from 'react-router-dom';
+import { NAVIGATION_DECLARATION } from '../navigation.declaration';
+import type { DescribePage } from '@/os/backendPage';
+
+const describePage: DescribePage = (route, state) => {
+  const [path, search] = route.split('?');
+  const query = new URLSearchParams(search);
+  const entry = NAVIGATION_DECLARATION.routes.find(r => matchPath(r.path, path));
+  const params = entry && matchPath(entry.path, path)?.params;
+  const selection: Record<string, unknown> = {};
+  for (const key of ['tab', 'sub', 'q', 'sort', 'type']) {
+    if (query.has(key)) selection[key] = query.get(key);
+  }
+  if (path === '/') {
+    selection.tab ??= 'discover';
+    selection.channels = state.channels;
+  }
+  if (path === '/search') selection.subTab = state.activeSubTab;
+  if (path.startsWith('/note/')) {
+    selection.image = state.currentImageIndex;
+    selection.sort = state.sortOrder;
+    if (state.editPreview) selection.preview = true;
+    if (typeof state.editPicture === 'number') selection.picture = state.editPicture;
+  }
+  const navigation = { page: entry?.component ?? path, selection,
+    panel: query.get('panel') ?? query.get('modal') ?? query.get('menu') };
+  if (params?.id && path.startsWith('/note/')) {
+    const note = { type: 'Note', identity: { id: params.id } };
+    if (!navigation.panel && state.replyToCommentId) return { navigation, object: {
+      type: 'Comment', identity: { id: state.replyToCommentId }, parents: [note] } };
+    return { navigation, object: note };
+  }
+  if (params?.userId) return { navigation, object: {
+    type: path.startsWith('/chat/') ? 'Chat' : 'User', identity: { userId: params.userId } } };
+  return { navigation };
+};
 
 const EXIT_INTERVAL = 2000; // 2秒内双击退出
 const ROOT_PATHS = ['/', '/market', '/message', '/me'];
@@ -109,7 +145,8 @@ export const RedBookNavigationHandler: React.FC = () => {
 
     switch (intent.type) {
       case 'history-back':
-        navigate(-1);
+        // Rewriting deletes the original. Its detail page is no longer a valid destination.
+        navigate(new URLSearchParams(location.search).get('modal') === 'rewrite' ? -2 : -1);
         return true;
       case 'replace':
         navigate(intent.to, { replace: true });
@@ -129,6 +166,8 @@ export const RedBookNavigationHandler: React.FC = () => {
   }, [location.pathname, location.search, navigate, navigator, s.press_again_to_go_home]);
 
   useAppNavigationHandler('redbook', {
+    describePage,
+    legacyBackStack: route => route.startsWith('/?') ? [] : undefined,
     onBack: handleBackPress,
     onNavigate: (path, navigateToPath) => {
       navigateToPath(normalizeInitialRoute(path));

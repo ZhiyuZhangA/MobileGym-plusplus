@@ -9,7 +9,7 @@ import type {
   TransitionDeclaration,
   ValueRef,
 } from './navigation.types';
-import { memoryHistoryPopTo } from '../../os/utils/memoryHistoryPopTo';
+import { memoryHistoryPopTo, popCompletedSteps } from '../../os/utils/memoryHistoryPopTo';
 
 export function useAppNavigate() {
   const navigate = useNavigate();
@@ -56,6 +56,8 @@ export function useAppNavigate() {
 
     if (options?.popTo) {
       memoryHistoryPopTo(navigator, options.popTo, { inclusive: options.popToInclusive });
+    } else if (id === 'cashier.pay') {
+      popCompletedSteps(navigator, path => /^\/(hotel|train|flight|ticket|car)\/[^/]+\/booking$/.test(path));
     }
     const mode = options?.mode ?? t.mode;
     const navOptions: { replace?: boolean; state?: unknown } = {};

@@ -49,8 +49,10 @@ import {
 } from './simState';
 import { runAppDataLoaderModule } from './appDataLoaderReady';
 import { refreshData } from './backend';
-import { backendWritten, stopBackendWrites } from './backendClient';
-import { pageRestored } from './backendPage';
+import { BACKEND_URL, backendWritten, pendingPayment, stopBackendWrites } from './backendClient';
+import { pendingScreenshot } from './screenshot';
+import { getActivityRoute, pageRestored, flushSnapshot } from './backendPage';
+import { reportActivityResult } from './backendSystem';
 import { installHandTrace } from './handTrace';
 
 /** 预加载所有 App 的 state.ts（eager: 打进主 bundle，页面加载即执行 createAppStore 副作用） */
@@ -193,6 +195,29 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     console.log(`[OS] Navigate activity ${activityId} -> ${route} in ${realNow() - startTime}ms`);
   }, []);
 
+  // A snapshot must include the caller's navigation after the cashier has popped.
+  // The simulated PIN is recorded by reportActivityResult, never delivered to the merchant.
+  const paymentReturned = useRef<Promise<void> | undefined>(undefined);
+  function deliverAfterPop(callback: (payload: ActivityResult) => void, payload: ActivityResult, action?: string) {
+    if (action !== 'ACTION_PAY') {
+      requestAnimationFrame(() => callback(payload));
+      return;
+    }
+    const result = { ...payload };
+    if (payload.data?.mockInput != null) {
+      result.data = { ...payload.data };
+      delete result.data.mockInput;
+    }
+    paymentReturned.current = new Promise<void>((resolve, reject) => requestAnimationFrame(() => {
+      try {
+        callback(result);
+        resolve();
+      } catch (error) {
+        reject(error);
+      }
+    }));
+  }
+
   const finishTopActivity = useCallback((taskId: string, result?: ActivityResult) => {
     const latestState = TaskManager.getState();
     const task = latestState.tasks.find((t) => t.taskId === taskId);
@@ -212,6 +237,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     const isInForeignTask = task.rootAppId !== top.appId;
 
+    if (callbackToRun) reportActivityResult(top.appId, task.stack.at(-2)?.appId ?? task.rootAppId, top.intent, callbackPayload);
+
     if (!isInForeignTask) {
       const targetNav = AppNavigatorRegistry.get(top.appId)?.navigate;
       if (typeof targetNav === 'function') {
@@ -226,9 +253,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     TaskManager.popActivity(taskId);
 
-    if (callbackToRun) {
-      requestAnimationFrame(() => callbackToRun?.(callbackPayload));
-    }
+    if (callbackToRun) deliverAfterPop(callbackToRun, callbackPayload, top.intent?.action);
   }, []);
 
   const closeTask = useCallback((taskId: string) => {
@@ -268,6 +293,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     const isInForeignTask = activeTask.rootAppId !== top.appId;
 
+    if (callbackToRun) reportActivityResult(top.appId, activeTask.stack.at(-2)?.appId ?? activeTask.rootAppId, top.intent, callbackPayload);
+
     if (!isInForeignTask) {
       const targetNav = AppNavigatorRegistry.get(top.appId)?.navigate;
       if (typeof targetNav === 'function') {
@@ -303,14 +330,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       TaskManager.goHome();
     }
 
-    if (callbackToRun) {
-      requestAnimationFrame(() => callbackToRun?.(callbackPayload));
-    }
+    if (callbackToRun) deliverAfterPop(callbackToRun, callbackPayload, top.intent?.action);
   }, []);
 
   const launchApp = useCallback((appId: AppId) => {
     KeyboardService.hide();
     TaskManager.launchApp(appId);
+  }, []);
+
+  const launchRootApp = useCallback((appId: AppId) => {
+    KeyboardService.hide();
+    TaskManager.launchRootApp(appId);
   }, []);
 
   const launchTaskById = useCallback((taskId: string) => {
@@ -453,12 +483,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       pushActivity: TaskManager.pushActivity,
       popActivity: TaskManager.popActivity,
       navigateToActivity,
-      launchApp,
+      launchApp: launchRootApp,
       markExternalRoute: TaskManager.markExternalRoute,
       setActivityIntent: TaskManager.setActivityIntent,
       setLaunchedBy: TaskManager.setLaunchedBy,
     });
-  }, [navigateToActivity, launchApp]);
+  }, [navigateToActivity, launchRootApp]);
 
   const setResult = useCallback((result: ActivityResult) => {
     const activeTask = getActiveTask(TaskManager.getState());
@@ -488,6 +518,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
 
     let latestState = TaskManager.getState();
+    if (!initialRoute && latestState.tasks.some(task => getTaskTopActivity(task)?.appId === appId)) {
+      launchApp(appId);
+      return;
+    }
     // Explicitly opening an app from the launcher must foreground that app's own
     // activity, not a foreign Activity that was temporarily pushed on its task
     // (for example Notes opened by ACTION_SEND). Unwind those transient
@@ -507,7 +541,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       `[OSDBG] openApp appId=${appId} initialRoute=${initialRoute ?? '-'} taskExisted=${String(taskExisted)} `
       + `activeApp=${activeAppId ?? '-'} activeRoute=${activeRoute} stack=${buildOsDebugStack('openApp')}`,
     );
-    launchApp(appId);
+    launchRootApp(appId);
     if (!initialRoute) return;
 
     if (!taskExisted) {
@@ -528,7 +562,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         void navigateToActivity(activity.activityId, initialRoute, { replace: false });
       }
     });
-  }, [finishTopActivity, launchApp, navigateToActivity]);
+  }, [finishTopActivity, launchApp, launchRootApp, navigateToActivity]);
 
   const osStateForApi = useMemo(() => ({
     ...state,
@@ -554,7 +588,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       },
       handleBack: handleSystemBack,
       getState: () => ({ ...TaskManager.getState(), activeAppId: getActiveAppId(TaskManager.getState()) }),
-      getAppRoute: (appId?: AppId | string) => AppNavigatorRegistry.getAppRoute(appId),
+      getAppRoute: (appId?: AppId | string) => {
+        const task = getActiveTask(TaskManager.getState());
+        const top = getTaskTopActivity(task);
+        // A borrowed activity is not registered as the app's own navigator.
+        // Query its actual router instead of reporting a background instance.
+        if (top && top.appId !== task?.rootAppId && (!appId || appId === top.appId)) {
+          const path = getActivityRoute(top.activityId);
+          return path ? { app: top.appId, path } : null;
+        }
+        return AppNavigatorRegistry.getAppRoute(appId);
+      },
       openApp,
       listAppIds: () => PackageManagerService.listAppIds(),
       resolveApp: (name: string) => PackageManagerService.resolveApp(name) ?? null,
@@ -712,7 +756,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       },
       /** 从后端重新读取状态,覆盖前端;不传 appIds 则刷新全部已接入的 App */
       refreshData,
-      backendWritten,
+      backendUrl: BACKEND_URL,
+      backendWritten: async (captureClock = true) => {
+        await pendingPayment();
+        await pendingScreenshot();
+        await paymentReturned.current;
+        await flushSnapshot(captureClock);
+        await backendWritten();
+      },
       preloadAllAppStores: async () => { /* no-op: eager loaded */ },
       /** 定向预加载指定 app 的 state.ts — no-op: eager loaded */
       preloadAppStores: async (_appIds: string[]) => { /* no-op: eager loaded */ },
@@ -762,6 +813,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         const timeConfig = getTimeConfig();
         const time = {
           mode: timeConfig.mode,
+          timezone: timeConfig.timezone,
           timestamp: now(),
           formatted: formatTime(),
           date: formatDate(),

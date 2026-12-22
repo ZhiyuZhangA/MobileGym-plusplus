@@ -729,7 +729,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "order.submit-open", from: "/order/confirm", to: "/order/:orderId",
-      search: {}, searchParams: {}, mode: "push", params: {"orderId": "string"},
+      search: {}, searchParams: {}, mode: "replace", params: {"orderId": "string"},
       label: "提交订单", ui: { placement: "content", icon: 'forward', gesture: 'tap' },
     },
     {
@@ -749,17 +749,17 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "pay.success-open", from: {"path": "/order/:orderId", "search": {"pay": "1"}}, to: "/order/:orderId/success",
-      search: {}, searchParams: {}, mode: "push", params: {"orderId": "string"},
+      search: {}, searchParams: {}, mode: "replace", params: {"orderId": "string"},
       label: "数字键盘输入6位密码", ui: { placement: "content", icon: 'forward', gesture: 'tap' },
     },
     {
       id: "success.detail-open", from: "/order/:orderId/success", to: "/order/:orderId",
-      search: {}, searchParams: {}, mode: "push", params: {"orderId": "string"},
+      search: {}, searchParams: {}, mode: "replace", params: {"orderId": "string"},
       label: "查看订单", ui: { placement: "content", icon: 'forward', gesture: 'tap' },
     },
     {
       id: "success.home-open", from: "/order/:orderId/success", to: "/",
-      search: {}, searchParams: {}, mode: "push", params: {},
+      search: {}, searchParams: {}, mode: "replace", params: {},
       label: "返回首页", ui: { placement: "content", icon: 'forward', gesture: 'tap' },
     },
     {

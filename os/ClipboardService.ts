@@ -105,6 +105,12 @@ function broadcastClipboardChanged(state: ClipboardServiceState) {
 export const ClipboardService = {
   getState: base.getState,
 
+  restore(current: ClipboardItem | null): void {
+    const next = { current, history: current ? [current] : [] };
+    base.setState(next, true);
+    broadcastClipboardChanged(next);
+  },
+
   subscribe(listener: (state: ClipboardServiceState) => void): () => void {
     listener(base.getState());
     return base.subscribe(listener);

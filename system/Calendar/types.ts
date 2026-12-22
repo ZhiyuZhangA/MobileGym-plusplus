@@ -30,7 +30,7 @@ export interface CalendarEvent {
     reminderMinutesBefore?: number | null;
     alarmEnabled?: boolean;
     calendarAccount?: string;
-    color?: string;
+    color?: string | null;
 }
 
 export interface CalendarPersistedState {

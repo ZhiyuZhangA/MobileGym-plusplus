@@ -93,6 +93,7 @@ export interface FullState {
   lists: TaskList[];
   tasks: Task[];
   records: FocusRecord[];
+  feedback: string[];
   settings: Settings;
   stats: Stats;
   /** 当前选中的清单/智能清单 id */
@@ -100,11 +101,12 @@ export interface FullState {
   _temp: {
     toast: string;
     toastSeq: number;
-    // 运行中的专注会话(存 store,导航离开仍继续;_temp 不持久化,刷新即重置)
+    // 专注会话随手机快照恢复，时间均使用模拟手机时钟
     activeFocus: {
       type: FocusType;
       taskId: string | null;
-      startedRealTs: number; // 本段运行开始的真实时钟
+      startTs: number;
+      segmentTs: number;
       accumSec: number; // 之前已累计秒数(暂停时冻结)
       paused: boolean;
     } | null;
@@ -112,6 +114,7 @@ export interface FullState {
 }
 
 export interface AppActions {
+  sendFeedback: (text: string) => void;
   showToast: (msg: string) => void;
   setCurrentList: (listId: string) => void;
   addTask: (patch: Partial<Task>) => string;

@@ -184,8 +184,14 @@ export interface Comment {
     location?: string;
 }
 
+export type NoteVisibility = 'public' | 'mutual' | 'private' | 'allow' | 'exclude';
+
 export interface Note {
   id: string;
+  templateId?: import('./components/TemplatePreview').TemplateId;
+  coverText?: string;
+  visibility?: NoteVisibility;
+  audienceIds?: string[];
   title: string;
   content: string;
   authorId: string;

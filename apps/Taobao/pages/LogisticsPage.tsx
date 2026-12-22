@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { useStrings } from '../hooks/useStrings';
 import { TopBar, Img } from '../components/ui';
-import { formatDateTime, fmt } from '../utils/format';
+import { formatDateTime, fmt, maskPhone } from '../utils/format';
 import { IcService, IcPackage } from '../res/icons';
 
 const MAP_SRC = '/@app-assets/Taobao/misc/map.svg';
@@ -76,7 +76,7 @@ export default function LogisticsPage() {
             <span className="text-app-text-muted">{s.shipToLabel}</span> {order.addressSnapshot.full}
           </div>
           <div className="text-[12px] text-app-text-muted mt-1">
-            {order.addressSnapshot.name} {order.addressSnapshot.phone}
+            {order.addressSnapshot.name} {maskPhone(order.addressSnapshot.phone)}
             <span className="ml-1 text-[10px] border border-[#CCCCCC] rounded px-0.5">{s.numberProtectedLabel}</span>
           </div>
         </div>

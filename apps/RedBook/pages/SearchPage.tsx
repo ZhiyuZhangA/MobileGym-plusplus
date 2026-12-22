@@ -1,5 +1,7 @@
 import { useRedBookStrings } from '../hooks/useRedBookStrings';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { commitDraft, useDraftField } from '../backend';
+import { usePageState } from '@/os/hooks/usePageState';
 import { useSearchParams } from 'react-router-dom';
 import { IcNavBack, IcSearch, IcDelete, IcClose, IcScan, IcCamera, IcSlidersH } from '../res/icons';
 const ChevronLeft = IcNavBack, Search = IcSearch, Trash2 = IcDelete, X = IcClose, ScanLine = IcScan, Camera = IcCamera, SlidersHorizontal = IcSlidersH;
@@ -53,11 +55,12 @@ export const SearchPage: React.FC = () => {
   const isFilterOpen = activeTab === 'searchpage_all' && panelState === 'filter';
   const isSearching = !!keyword;
   
-  const [inputValue, setInputValue] = useState(keyword);
+  const [query, setQuery] = useDraftField(['search'], 'query', '');
+  const [inputValue, setInputValue] = usePageState('searchValue', query || keyword);
   const [showHistoryDelete, setShowHistoryDelete] = useState(false);
   
   // Result Page State
-  const [activeSubTab, setActiveSubTab] = useState<StringKey>('general');
+  const [activeSubTab, setActiveSubTab] = usePageState<StringKey>('activeSubTab', 'general');
 
   const tabs: StringKey[] = ['searchpage_all', 'users', 'products', 'images', 'searchpage_ask'];
   const subTabs: StringKey[] = ['general', 'latest', 'movie_releases', 'birthday_quotes', 'day_and_night_rotation'];
@@ -77,14 +80,16 @@ export const SearchPage: React.FC = () => {
   };
 
   // Sync input with URL
+  const previousKeyword = useRef(keyword);
   useEffect(() => {
-      setInputValue(keyword);
-  }, [keyword]);
+      if (previousKeyword.current !== keyword) setInputValue(keyword);
+      previousKeyword.current = keyword;
+  }, [keyword, setInputValue]);
 
   // Auto focus search input when entering the search page (matches real app behavior).
   useEffect(() => {
     const el = inputRef.current;
-    if (!el) return;
+    if (!el || keyword) return;
     const focus = () => {
       try {
         (el as any).focus?.({ preventScroll: true });
@@ -104,6 +109,7 @@ export const SearchPage: React.FC = () => {
   // Search Logic
   const handleSearch = (key: string = inputValue) => {
       if (!key.trim()) return;
+      key = key.trim();
       const nextParams: Record<string, string> = { q: key, tab: activeTab };
       if (activeTab === 'searchpage_all') {
           nextParams.sort = sortKey;
@@ -112,7 +118,8 @@ export const SearchPage: React.FC = () => {
       const transitionId = keyword ? 'search.query.submit.replace' : 'search.query.submit.push';
       go(transitionId, nextParams);
       
-      addSearchHistory(key);
+      commitDraft(['search'], () => addSearchHistory(key));
+      setQuery('');
   };
 
   const handleTabChange = (tab: string) => {
@@ -131,6 +138,7 @@ export const SearchPage: React.FC = () => {
 
   const clearSearch = () => {
       setInputValue('');
+      setQuery('');
       // 清空搜索时直接返回上一页（落地页），而不是 replace
       // 这样历史栈正确：首页 → /search，点一次返回即可回首页
       back();
@@ -152,11 +160,14 @@ export const SearchPage: React.FC = () => {
       if (!keyword) return [];
       const lowerKey = keyword.toLowerCase();
       return feed.filter(note =>
+          note.coverText?.toLowerCase().includes(lowerKey) ||
+          view.usersById[note.authorId]?.name?.toLowerCase().includes(lowerKey) ||
           note.title.toLowerCase().includes(lowerKey) ||
           note.content.toLowerCase().includes(lowerKey) ||
-          note.category?.toLowerCase().includes(lowerKey)
+          note.category?.toLowerCase().includes(lowerKey) ||
+          note.tags?.some(tag => tag.toLowerCase().includes(lowerKey))
       );
-  }, [keyword, feed]);
+  }, [keyword, feed, view.usersById]);
 
   useEffect(() => {
       if (!isSearching) return;
@@ -196,7 +207,7 @@ export const SearchPage: React.FC = () => {
   const userResults = useMemo(() => {
       if (!keyword) return [];
       const lowerKey = keyword.toLowerCase();
-      return users.filter(user => user.name.toLowerCase().includes(lowerKey));
+    return users.filter(user => user.name.toLowerCase().includes(lowerKey) || user.id.toLowerCase() === lowerKey);
   }, [keyword, users]);
 
 
@@ -509,9 +520,13 @@ export const SearchPage: React.FC = () => {
                 className="flex-1 bg-transparent text-[15px] text-app-text placeholder-[#999] focus:outline-none caret-app-primary"
                 placeholder={isSearching ? "" : s.singer_2026_announced}
                 value={inputValue}
-                onChange={e => setInputValue(e.target.value)}
+                aria-label="搜索笔记和用户"
+                onChange={e => {
+                  setInputValue(e.target.value);
+                  setQuery(e.target.value === keyword ? '' : e.target.value);
+                }}
                 onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                autoFocus
+                autoFocus={!keyword}
             />
             {inputValue && (
                 <div className="cursor-pointer p-1" {...bindBack({ onTrigger: clearSearch })}>

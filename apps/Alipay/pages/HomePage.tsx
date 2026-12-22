@@ -4,6 +4,7 @@ import { useAlipayStore } from '../state';
 import { IcSearch, IcAdd, IcExpand, IcNavForward, IcDroplet, IcRefresh, IcGlobe, IcCircle, IcGift } from '../res/icons';
 import { IconRenderer } from '../components/IconRenderer';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
+import { useNavigate } from 'react-router-dom';
 import { useLocale } from '@/apps/Alipay/locale';
 import { localizeServiceName } from '../utils/localizeCatalog';
 export const HomePage: React.FC = () => {
@@ -12,6 +13,7 @@ export const HomePage: React.FC = () => {
   const commonServices = useAlipayStore(s => s.commonServices);
   const notifications = useAlipayStore(s => s.notifications);
   const { bindTap } = useAlipayGestures();
+  const navigate = useNavigate();
   const s = useAlipayStrings();
   const isEnglish = useLocale() === 'en';
 
@@ -30,11 +32,11 @@ export const HomePage: React.FC = () => {
             <IcExpand size={16} className="ml-0.5" />
           </div>
 
-          <div className="flex-1 bg-app-surface rounded-lg flex items-center px-3 py-1.5">
+          <div className="flex-1 bg-app-surface rounded-lg flex items-center px-3 py-1.5" onClick={() => navigate('/search')}>
              <IcSearch size={16} className="text-app-primary mr-2" />
              <input 
                type="text" 
-               placeholder={s.haidilao} 
+               readOnly placeholder="搜索支付宝功能"
                className="bg-transparent border-none outline-none text-sm text-gray-800 placeholder-gray-400 w-full"
              />
              <div className="h-4 w-[1px] bg-gray-300 mx-2"></div>
@@ -219,7 +221,7 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-app-surface rounded-xl p-4 shadow-sm">
+        <div className="bg-app-surface rounded-xl p-4 shadow-sm" onClick={() => navigate('/huabei')}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold text-gray-800">
               <IcCircle size={18} color="#1677FF"  />

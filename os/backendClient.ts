@@ -1,12 +1,12 @@
 /** 状态后端(src/mobile_backend)的地址 */
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://127.0.0.1:8010';
+export const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://127.0.0.1:8010';
 
 /** 半个表情符号(屏幕键盘退格会留下):后端存得进却读不出,发送前换成 U+FFFD */
 const HALF_CHAR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 /** 这台手机的编号,来自网址 ?phone=<id>;没有则不使用后端 */
 export function getPhoneId(): string | null {
-  return new URLSearchParams(window.location.search).get('phone');
+  return new URLSearchParams(globalThis.location?.search).get('phone');
 }
 
 /** 读写这台手机在后端的数据;path 例如 'taobao/state' */
@@ -27,6 +27,13 @@ export async function callBackend(method: 'GET' | 'PUT', path: string, body?: un
 }
 
 let writes: Promise<void> = Promise.resolve();
+// A checkout includes a request, store refresh and the return to the calling app.
+// Keep this outside 'writes': the checkout itself drains earlier writes.
+let payment: Promise<void> | undefined;
+export function submitPayment(submit: () => Promise<void>) {
+  if (!payment) payment = submit().finally(() => { payment = undefined; });
+}
+export function pendingPayment() { return payment; }
 let stopped = false;
 /** 没写成功的 path;同一个 path 后来写成功了就不算 */
 const failed = new Map<string, unknown>();
@@ -55,7 +62,7 @@ export async function backendWritten(): Promise<void> {
 }
 
 // Only the embedded viewer on this phone's backend can request a sync or navigation.
-if (window.parent !== window && getPhoneId()) {
+if (typeof window !== 'undefined' && window.parent !== window && getPhoneId()) {
   window.addEventListener('message', async (event) => {
     if (event.source !== window.parent || event.origin !== new URL(BACKEND_URL).origin) return;
     const port = event.ports[0];
@@ -67,14 +74,18 @@ if (window.parent !== window && getPhoneId()) {
       await sim.waitForData(['taobao']);
       switch (event.data.command) {
         case 'taobao': os.launchApp('taobao'); break;
+        case 'redbook': os.launchApp('redbook'); break;
+        case 'dida': os.launchApp('dida'); break;
+        case 'calendar': os.launchApp('calendar'); break;
         case 'back': os.handleBack(); break;
         case 'home': os.goHome(); break;
+        case 'ready':
         case 'sync': break;
         default: return;
       }
       // Allow page effects and the queued reportPages microtask to publish their writes.
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      await backendWritten();
+      await sim.backendWritten(event.data.command !== 'ready');
       port.postMessage({ ready: true });
     } catch (error) {
       port.postMessage({ error: String(error) });

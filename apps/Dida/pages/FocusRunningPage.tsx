@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import * as TimeService from '../../../os/TimeService';
+import { elapsedSeconds } from '../state';
 import { useDidaStore } from '../state';
 import { useDidaGestures } from '../hooks/useDidaGestures';
 import { useDidaTheme } from '../hooks/useDidaTheme';
@@ -17,7 +17,7 @@ const FocusRunningPage: React.FC = () => {
   const stopFocus = useDidaStore((s) => s.stopFocus);
   const showToast = useDidaStore((s) => s.showToast);
 
-  // 每 250ms 触发一次重渲染,让计时数字跟真实时钟走(计时真源在 store)
+  // 每 250ms 触发一次重渲染,让计时数字跟手机时钟走(计时真源在 store)
   const [, force] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => force((x) => x + 1), 250);
@@ -33,9 +33,7 @@ const FocusRunningPage: React.FC = () => {
 
   const mode = activeFocus.type;
   const paused = activeFocus.paused;
-  const elapsedSec = paused
-    ? activeFocus.accumSec
-    : activeFocus.accumSec + (TimeService.realNow() - activeFocus.startedRealTs) / 1000;
+  const elapsedSec = elapsedSeconds(activeFocus);
   const totalSec = pomoMinutes * 60;
   const shownSec = mode === 'pomo' ? Math.max(0, Math.round(totalSec - elapsedSec)) : Math.round(elapsedSec);
   const mm = String(Math.floor(shownSec / 60)).padStart(2, '0');
@@ -64,7 +62,7 @@ const FocusRunningPage: React.FC = () => {
         <button {...action('focusrun.pause.toggle', () => (paused ? resumeFocus() : pauseFocus()))} aria-label="pause" className="flex h-16 w-16 items-center justify-center rounded-full" style={{ background: 'var(--dida-accent)' }}>
           {paused ? <IcPlay size={26} color="#fff" /> : <IcPause size={26} color="#fff" />}
         </button>
-        <button {...action('focusrun.stop.action', () => { stopFocus(); back(); })} aria-label="stop" className="flex h-12 w-12 items-center justify-center rounded-full border border-[color:var(--dida-border)] text-[#8E8E93]"><IcStop size={20} /></button>
+        <button {...action('focusrun.stop.action', stopFocus)} aria-label="stop" className="flex h-12 w-12 items-center justify-center rounded-full border border-[color:var(--dida-border)] text-[#8E8E93]"><IcStop size={20} /></button>
       </div>
     </div>
   );

@@ -366,6 +366,8 @@ export const stringsEn: Partial<Record<StringKey, string>> = {
   note: 'Note',
   accurate_info_easy_reconciliation: 'Accurate info, easy reconciliation',
   notify: 'Notify',
+  transfer_notified: 'Notified',
+  transfer_notice: 'I sent you ¥{amount}. Please check your account.',
   n_2000g_baba_farm_fertilizer: '2000g Baba Farm Fertilizer',
   baba_farm: 'Baba Farm',
   limited_double: 'Limited double',

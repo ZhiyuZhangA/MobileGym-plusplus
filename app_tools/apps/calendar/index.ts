@@ -10,7 +10,6 @@ import { toolRegistry } from '../../core/registry';
 import type { JsonObject, ToolHandler } from '../../core/types';
 import { useCalendarStore } from '@/system/Calendar/state';
 import {
-  addLocalDays,
   formatLocalDateTime,
   mergeBusyIntervals,
   parseCalendarDate,
@@ -19,7 +18,7 @@ import {
 } from '@/system/Calendar/domain/eventQueries';
 import { buildCalendarDraftRoute, resolveCalendarToolDraft } from './draftRoute';
 import { CALENDAR_TOOL_DEFINITIONS, CALENDAR_TOOL_NAMES } from './definitions';
-import * as TimeService from '@/os/TimeService';
+import { displayDate, midnight } from '@/system/Calendar/clock';
 import { openAppRoute } from '../../core/navigation';
 
 function getCalendarEvents() {
@@ -52,8 +51,8 @@ const handlers: Record<string, ToolHandler> = {
     const limit = optionalInteger(input, 'limit', { min: 1, max: 20, defaultValue: 10 });
     const matches = searchCalendarEvents(getCalendarEvents(), {
       query,
-      rangeStartTs: dateFrom?.getTime(),
-      rangeEndTs: dateTo ? addLocalDays(dateTo, 1).getTime() : undefined,
+      rangeStartTs: dateFrom ? midnight(dateFrom) : undefined,
+      rangeEndTs: dateTo ? midnight(dateTo, 1) : undefined,
     });
     return {
       events: matches.slice(0, limit).map((event) => ({
@@ -133,7 +132,7 @@ const handlers: Record<string, ToolHandler> = {
           : 'Timed drafts require a valid date and HH:mm start_time/end_time with end_time after start_time.',
       );
     }
-    useCalendarStore.getState().setSelectedDate(TimeService.fromTimestamp(draft.startTs));
+    useCalendarStore.getState().setSelectedDate(displayDate(draft.startTs));
     const route = buildCalendarDraftRoute(draftInput);
     await openCalendarRoute(route);
     return { route, persisted: false };

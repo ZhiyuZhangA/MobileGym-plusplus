@@ -4,24 +4,29 @@ import { useAlipayGestures } from '../hooks/useAlipayGestures';
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import { IcCheckCircle, IcNavForward } from '../res/icons';
 import { useAlipayStore } from '../state';
+import { usePageState } from '@/os/hooks/usePageState';
 import { localizePaymentMethodLabel } from '../utils/localizeCatalog';
 import { DefaultAvatar } from '../components/DefaultAvatar';
 
 export const TransferSuccessPage: React.FC = () => {
-  const transferReceipt = useAlipayStore(state => state.transferReceipt);
+  const [transferReceipt] = usePageState('transferReceipt', () => useAlipayStore.getState().transferReceipt);
   const setTransferReceipt = useAlipayStore(state => state.setTransferReceipt);
   const setTransferDraft = useAlipayStore(state => state.setTransferDraft);
-  const { bindTap, go } = useAlipayGestures();
+  const { bindTap, back } = useAlipayGestures();
   const s = useAlipayStrings();
   const isEnglish = useLocale() === 'en';
   const amount = transferReceipt?.amount || '0.00';
   const contact = transferReceipt?.contact || { name: s.unknown_user };
+  const bill = useAlipayStore(state => state.transferRecords.find(row => row.id === transferReceipt?.billId));
+  const notify = useAlipayStore(state => state.notifyTransfer);
+  const canNotify = bill?.kind === 'transfer' && bill.delta < 0 && !!bill.recipientId &&
+    bill.recipientId === String(contact.id) && !bill.notification;
 
   const doneTapProps = bindTap<HTMLButtonElement>('transfer.success.done', {
     onTrigger: () => {
       setTransferReceipt(null);
       setTransferDraft(null);
-      go('transfer.success.done', {}, { popTo: '/pay/transfer', popToInclusive: false });
+      back();
     },
   });
 
@@ -80,8 +85,16 @@ export const TransferSuccessPage: React.FC = () => {
                 <div className="mt-0.5 text-xs text-gray-500">{s.accurate_info_easy_reconciliation}</div>
               </div>
             </div>
-            <button className="rounded-full bg-app-primary px-4 py-1.5 text-sm font-medium text-white">
-              {s.notify}
+            <button
+              {...bindTap<HTMLButtonElement>({ kind: 'action', id: 'transfer.success.notify' }, {
+                onTrigger: () => {
+                  if (canNotify) notify(bill.id, s.transfer_notice.replace('{amount}', (-bill.delta).toFixed(2)));
+                },
+              })}
+              disabled={!canNotify}
+              className="shrink-0 rounded-full bg-app-primary px-4 py-1.5 text-sm font-medium text-white disabled:opacity-60"
+            >
+              {bill?.notification ? s.transfer_notified : s.notify}
             </button>
           </div>
         </div>

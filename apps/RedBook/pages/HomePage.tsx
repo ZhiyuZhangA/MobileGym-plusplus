@@ -1,5 +1,6 @@
 import { useRedBookStrings } from '../hooks/useRedBookStrings';
 import React, { useMemo, useState } from 'react';
+import { usePageState } from '@/os/hooks/usePageState';
 import { useLocation } from 'react-router-dom';
 import { useRedBookStore } from '../state';
 import { useRedBookView, useRedBookAuthor, useIsNoteLiked, useIsFollowingUser } from '../data/view';
@@ -32,9 +33,6 @@ const parseCount = (count: number | string): number => {
 const formatTime = (timestamp: number, s: typeof strings) => {
     const now = TimeService.now();
     const diff = now - timestamp;
-    const date = TimeService.fromTimestamp(timestamp);
-    const nowYear = TimeService.getDate().getFullYear();
-    const dateYear = date.getFullYear();
 
     const minutes = Math.floor(diff / (1000 * 60));
     const hours = Math.floor(diff / (1000 * 60 * 60));
@@ -45,8 +43,11 @@ const formatTime = (timestamp: number, s: typeof strings) => {
     if (hours < 24) return `${hours}${s.hr_ago}`;
     if (days <= 7) return `${days}${s.days_ago}`;
     
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
+    const date = TimeService.calendarParts(timestamp);
+    const dateYear = date.year;
+    const nowYear = TimeService.calendarParts(now).year;
+    const month = String(date.month).padStart(2, '0');
+    const day = String(date.day).padStart(2, '0');
     
     if (dateYear !== nowYear) {
         return `${dateYear}-${month}-${day}`;
@@ -72,8 +73,10 @@ const NoteItemImpl: React.FC<{ note: Note; showTime?: boolean }> = ({ note, show
   const author = useRedBookAuthor(note.authorId);
   const isLiked = useIsNoteLiked(note.id);
   const s = useRedBookStrings();
-  const hasCoverImage = !!(note.images && note.images[0]);
-  const showTextCard = !hasCoverImage && !note.video;
+  const [failedCover, setFailedCover] = useState('');
+  const hasCoverImage = !!note.images?.[0] && failedCover !== note.images[0];
+  const aspectRatio = ['3 / 4', '4 / 5', '1 / 1', '3 / 4'][note.id.charCodeAt(0) % 4];
+  const showTextCard = !hasCoverImage && (!note.video || !!failedCover);
   const textCardValue = note.content || note.title || s.write_a_post;
 
   if (!author) return null;
@@ -122,10 +125,10 @@ const NoteItemImpl: React.FC<{ note: Note; showTime?: boolean }> = ({ note, show
         onTouchStart={preloadNoteResources}
         onMouseEnter={preloadNoteResources}
     >
-      {/* 图片高度自适应：不限制 max-height，避免裁切 */}
-      <div className="relative w-full overflow-hidden bg-gray-100">
+      {/* Reserve space before lazy images arrive so restoring a scroll offset keeps the same notes. */}
+      <div className="relative w-full overflow-hidden bg-gray-100" style={{ aspectRatio }}>
         {showTextCard ? (
-          <div className="w-full aspect-[3/4] flex items-center justify-center p-4 bg-[#fffbe6]">
+          <div className="w-full h-full flex items-center justify-center p-4 bg-[#fffbe6]">
             <div className={`w-[86%] mx-auto text-left overflow-hidden font-semibold text-[#333] whitespace-pre-wrap break-words ${getFeedTextCardClass(textCardValue)}`}>
               {textCardValue}
             </div>
@@ -135,7 +138,9 @@ const NoteItemImpl: React.FC<{ note: Note; showTime?: boolean }> = ({ note, show
             <img
               src={note.images[0]}
               alt={note.title}
-              className="w-full h-auto object-contain block"
+              className="w-full h-full object-cover block"
+              onError={() => setFailedCover(note.images[0])}
+              data-note-cover={note.id}
               loading="lazy"
             />
             {note.video && (
@@ -245,7 +250,7 @@ const FollowNoteItemImpl: React.FC<{ note: Note }> = ({ note }) => {
                     </div>
                 ) : hasCoverImage ? (
                     <>
-                        <img src={note.images[0]} className="w-full h-auto object-contain block" />
+                        <img src={note.images[0]} loading="lazy" className="w-full aspect-[4/5] object-cover block" />
                         {note.video && (
                              <div className="absolute inset-0 flex items-center justify-center bg-black/10">
                                 <div className="w-12 h-12 bg-black/50 rounded-full flex items-center justify-center backdrop-blur-md">
@@ -391,11 +396,11 @@ export const HomePage: React.FC = () => {
   })));
   const view = useRedBookView();
   const { activeCategory, citySubTab } = tempNav;
-  // displayCount 是纯 UI 滚动状态（"已展开的卡片数"），不属于 app data：
-  // - 刷新页面后 React tree 重置、用户重新进入 → 列表当然也从首批开始展开，没必要持久化
-  // - 不进 Zustand store 后 bench `__SIM__.getState()` 不再含此字段，任务 diff 不再
-  //   误把"用户滚了几下"当成"用户改了 state"
-  const [displayCount, setDisplayCount] = useState(20);
+  const [channels, setChannels] = usePageState('channels', tempNav);
+  React.useLayoutEffect(() => {
+    updateHomeState(channels);
+  }, [channels, updateHomeState]);
+  const [displayCount, setDisplayCount] = usePageState('displayCount', 20);
   const PAGE_SIZE = 20;
   const feed = useMemo(() => view.feedIds.map(id => view.notesById[id]).filter(Boolean), [view.feedIds, view.notesById]);
   const s = useRedBookStrings();
@@ -442,10 +447,6 @@ export const HomePage: React.FC = () => {
 
   // NOTE: 首页入口由 MemoryRouter initialEntries 与 onNavigate 规范化保证带 tab=discover
 
-  // Reset pagination when category changes (but not when restoring state)
-  // We might want to persist displayCount too, but let's keep it simple for now (resetting list length might jump scroll)
-  // Ideally, if we restore scroll, we should restore list length too.
-  // For now, let's just ensure we have enough items if scroll position is deep?
   // Or just rely on "Load More" triggering if we scroll down?
   // 注意：不要在 tab/category 变化时重置滚动或分页长度（产品要求：任何切换都不影响滚动）。
 
@@ -455,9 +456,9 @@ export const HomePage: React.FC = () => {
       // 如需做 UI-only 的收起/关闭逻辑，请用本地 state（不影响 scrollTop）。
   };
   const setActiveCategory = (cat: string) => {
-      updateHomeState({ activeCategory: cat });
+      setChannels(c => ({ ...c, activeCategory: cat }));
   };
-  const setCitySubTab = (tab: string) => updateHomeState({ citySubTab: tab });
+  const setCitySubTab = (tab: string) => setChannels(c => ({ ...c, citySubTab: tab }));
 
   // 注意：不要在这里（或任何 effect）主动设置 scrollTop=0。
   // 首页使用 Layout 的常驻挂载模式，应让 DOM 自己维持滚动位置。
@@ -706,7 +707,7 @@ export const HomePage: React.FC = () => {
           {!showCategoryDropdown && (
             <div className="bg-app-surface -mx-[5px] px-3 mb-1">
                 <div className="flex items-center">
-                    <div className="flex-1 min-w-0 overflow-x-auto no-scrollbar gap-6 pb-2 px-1 pt-1 flex">
+                    <div data-scroll-container="channels" className="flex-1 min-w-0 overflow-x-auto no-scrollbar gap-6 pb-2 px-1 pt-1 flex">
                         {myChannels.map((cat) => (
                             <span
                                 key={cat}

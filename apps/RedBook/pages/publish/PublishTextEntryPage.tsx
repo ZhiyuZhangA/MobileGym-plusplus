@@ -1,5 +1,6 @@
 import { useRedBookStrings } from '../../hooks/useRedBookStrings';
 import React, { useEffect, useRef, useState } from 'react';
+import { usePageState } from '@/os/hooks/usePageState';
 import { IcClose, IcNavBack } from '../../res/icons';
 const X = IcClose, ChevronLeft = IcNavBack;
 import { useRedBookStore } from '../../state';
@@ -10,15 +11,8 @@ export const PublishTextEntryPage: React.FC = () => {
   const { publishDraft, updatePublishDraft } = useRedBookStore(useShallow(s => ({ publishDraft: s.publishDraft, updatePublishDraft: s.updatePublishDraft })));
   const { bindTap, bindBack, go, back } = useRedBookGestures();
   const [text, setText] = useState(publishDraft.text || '');
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = usePageState('isEditing', !!publishDraft.text);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // Clear draft when entering this page (mount)
-  useEffect(() => {
-    setText('');
-    updatePublishDraft({ text: '', title: '' });
-    setIsEditing(false);
-  }, []);
 
   useEffect(() => {
     updatePublishDraft({ text });
@@ -35,6 +29,7 @@ export const PublishTextEntryPage: React.FC = () => {
       setIsEditing(false);
       return;
     }
+    useRedBookStore.getState().resetPublishDraft();
     back();
   };
 
@@ -80,7 +75,7 @@ export const PublishTextEntryPage: React.FC = () => {
         {!isEditing && (
           <div
             className="bg-app-surface rounded-[18px] h-[320px] shadow-[0_6px_20px_rgba(0,0,0,0.05)] flex flex-col p-8"
-            onClick={() => setIsEditing(true)}
+            data-action="redbook.publish.edit" onClick={() => setIsEditing(true)}
           >
             <div className="text-[24px] font-bold text-app-text mb-3">{s.write_a_post}</div>
             <div className="text-[18px] text-[#d0d0d0]">{s.say_something_or_ask_a_question}</div>

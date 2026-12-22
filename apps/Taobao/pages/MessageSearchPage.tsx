@@ -26,7 +26,7 @@ export default function MessageSearchPage() {
 
   const results = q.trim()
     ? chats.filter((c) =>
-        c.name.includes(q.trim()) ||
+        c.name.includes(q.trim()) || c.phone?.includes(q.trim()) ||
         c.messages.some((m) => m.content.includes(q.trim())))
     : [];
 

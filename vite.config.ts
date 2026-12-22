@@ -611,6 +611,12 @@ function serveCdnPlugin() {
     if (!rel || rel.includes('..')) return next();
 
     const filePath = path.join(CDN_ROOT, rel);
+    // A checkout without the optional media mirror can still use the project's original photos.
+    if (/^redbook\/images\/(?:posts|avatars|covers)\/[\w-]+(?:\/[\w-]+)?\.(?:jpg|png|jpeg|webp|mp4)$/i.test(rel)
+        && !fs.existsSync(filePath)) {
+      res.writeHead(302, { Location: 'https://cdn.mobilegym.dev/' + rel });
+      return res.end();
+    }
     if (!filePath.startsWith(CDN_ROOT) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
       return next();
     }

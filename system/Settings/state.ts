@@ -180,14 +180,19 @@ export function usePreferenceValue<T extends SettingsValue>(
   fallback: T,
 ): [T, (v: T) => void] {
   const value = useSyncExternalStore(
-    subscribeOsDataRevision,
+    key === 'timezone' ? TimeService.subscribeClock : subscribeOsDataRevision,
     () => {
+      if (key === 'timezone') return TimeService.getTimezone() as T;
       const v = routeGetPreference(key);
       return (v === undefined ? fallback : (v as T));
     },
   );
 
   const setValue = useCallback((v: T) => {
+    if (key === 'timezone') {
+      TimeService.setTimezone(String(v));
+      return;
+    }
     routeSetPreference(key, v, { source: 'settings' });
   }, [key]);
 

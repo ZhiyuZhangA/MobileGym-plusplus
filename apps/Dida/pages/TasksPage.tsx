@@ -1,7 +1,10 @@
-import React, { useRef, useState } from 'react';
+import { usePageState } from '@/os/hooks/usePageState';
+import { civilDate, phoneTime } from '../dates';
+import React, { useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import * as TimeService from '../../../os/TimeService';
 import { useDidaStore } from '../state';
+import { didaDrafts } from '../backend';
 import { useDidaGestures } from '../hooks/useDidaGestures';
 import { useDidaTheme } from '../hooks/useDidaTheme';
 import { useI18n } from '../i18n';
@@ -21,13 +24,12 @@ const PRIO_OPTS: { p: Priority; id: string }[] = [
   { p: 'none', id: 'quickadd.priority.select.none' },
 ];
 
-/** 快速添加草稿优先级(模块级,抵御选优先级后路由/片层 remount 丢 ref/state) */
-let stickyQuickaddPriority: Priority = 'none';
+const quickAdd = ['quickadd'];
 
 function isSameDay(a: number, b: number): boolean {
-  const da = TimeService.fromTimestamp(a);
-  const db = TimeService.fromTimestamp(b);
-  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+  const da = civilDate(a);
+  const db = civilDate(b);
+  return da.getUTCFullYear() === db.getUTCFullYear() && da.getUTCMonth() === db.getUTCMonth() && da.getUTCDate() === db.getUTCDate();
 }
 
 const TasksPage: React.FC = () => {
@@ -52,12 +54,19 @@ const TasksPage: React.FC = () => {
   const prioOpen = params.get('prio') === 'open';
   const menuOpen = params.get('listmenu') === 'open';
 
-  const [completedExpanded, setCompletedExpanded] = useState(true);
-  const [draftTitle, setDraftTitle] = useState('');
-  const [draftPriority, setDraftPriority] = useState<Priority>('none');
+  const [completedExpanded, setCompletedExpanded] = usePageState('completedExpanded', true);
+  const [draftTitle, setDraftTitle] = didaDrafts.useDraftField(quickAdd, 'draftTitle', '');
+  const [draftNote, setDraftNote] = didaDrafts.useDraftField(quickAdd, 'draftNote', '');
+  const [draftPriority, setDraftPriority] = didaDrafts.useDraftField<Priority>(quickAdd, 'draftPriority', 'none');
+  React.useEffect(() => {
+    if (!addOpen) {
+      setDraftTitle('');
+      setDraftNote('');
+      setDraftPriority('none');
+    }
+  }, [addOpen, setDraftTitle, setDraftNote, setDraftPriority]);
   // 提交时直接读 input DOM 值,规避中文输入法(IME)/失焦/闭包导致的丢字
   const inputRef = useRef<HTMLInputElement>(null);
-  const draftPriorityRef = useRef<Priority>('none');
 
   const now = TimeService.now();
   const listName = (id: string) =>
@@ -69,26 +78,26 @@ const TasksPage: React.FC = () => {
         : currentListId === 'completed' ? t('tasks.completed')
           : listName(currentListId);
 
+  const todayDue = (task: Task) => task.dueTs !== null && (isSameDay(task.dueTs, now) || task.dueTs <= now);
   const inView = (task: Task): boolean => {
-    if (currentListId === 'today') return task.dueTs !== null && task.dueTs <= now + 0;
+    if (currentListId === 'today') return task.dueTs !== null && todayDue(task);
     if (currentListId === 'inbox') return task.listId === 'inbox';
     if (currentListId === 'completed') return task.completed; // 已完成清单只显示已完成任务
     return task.listId === currentListId;
   };
   const isCompletedList = currentListId === 'completed';
-  const todayDue = (task: Task) => task.dueTs !== null && (isSameDay(task.dueTs, now) || task.dueTs <= now);
 
   const visible = tasks.filter(inView);
   const active = visible
-    .filter((tk) => !tk.completed && (currentListId !== 'today' || todayDue(tk)))
+    .filter((tk) => !tk.completed)
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (a.dueTs ?? Infinity) - (b.dueTs ?? Infinity));
   const done = visible.filter((tk) => tk.completed);
 
   const formatDue = (task: Task): string => {
     if (task.dueTs === null) return '';
-    const d = TimeService.fromTimestamp(task.dueTs);
-    if (isSameDay(task.dueTs, now)) return task.hasTime ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : t('common.today');
-    return locale === 'en' ? `${MONTHS_EN[d.getMonth()]} ${d.getDate()}` : `${d.getMonth() + 1}月${d.getDate()}日`;
+    const d = civilDate(task.dueTs);
+    if (isSameDay(task.dueTs, now)) return task.hasTime ? `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}` : t('common.today');
+    return locale === 'en' ? `${MONTHS_EN[d.getUTCMonth()]} ${d.getUTCDate()}` : `${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
   };
 
   const renderRow = (task: Task) => (
@@ -163,8 +172,6 @@ const TasksPage: React.FC = () => {
       <button
         {...bindTap('task.quickadd', {
           beforeTrigger: () => {
-            stickyQuickaddPriority = 'none';
-            draftPriorityRef.current = 'none';
             setDraftPriority('none');
             setDraftTitle('');
           },
@@ -230,8 +237,6 @@ const TasksPage: React.FC = () => {
                     data-keep-keyboard="true"
                     onPointerDown={(e) => e.preventDefault()}
                     {...action(opt.id, () => {
-                      stickyQuickaddPriority = opt.p;
-                      draftPriorityRef.current = opt.p;
                       setDraftPriority(opt.p);
                       back();
                     })}
@@ -245,12 +250,16 @@ const TasksPage: React.FC = () => {
             )}
             <input
               ref={inputRef}
+              aria-label="任务标题"
               {...action('quickadd.title.input', () => { /* onChange 承载输入 */ }, { params: { value: draftTitle } })}
               value={draftTitle}
               onChange={(e) => setDraftTitle(e.target.value)}
               placeholder={t('tasks.addPlaceholder')}
               className="w-full bg-transparent text-[18px] text-white placeholder-[#8E8E93] outline-none"
             />
+            <textarea data-action="quickadd.note.input" aria-label="任务描述" placeholder={locale === 'en' ? 'Description' : '添加描述'}
+              value={draftNote} rows={2} onChange={e => setDraftNote(e.target.value)}
+              className="mt-2 w-full resize-none bg-transparent text-sm text-white placeholder-[#8E8E93] outline-none" />
             <div className="mt-4 flex items-center gap-4">
               <button
                 data-keep-keyboard="true"
@@ -269,32 +278,25 @@ const TasksPage: React.FC = () => {
                 {...action('quickadd.submit.commit', () => {
                   const title = (inputRef.current?.value ?? draftTitle).trim();
                   if (!title) return;
-                  // sticky > ref > state,避免选优先级后 remount/闭包导致落成 none
-                  const priority: Priority =
-                    stickyQuickaddPriority !== 'none'
-                      ? stickyQuickaddPriority
-                      : draftPriorityRef.current !== 'none'
-                        ? draftPriorityRef.current
-                        : draftPriority;
+                  const priority = draftPriority;
                   const patch: Parameters<typeof addTask>[0] = {
                     title,
+                    note: draftNote.trim(),
                     priority,
                     quadrant: priority === 'high' ? 1 : priority === 'medium' ? 2 : priority === 'low' ? 3 : 4,
                   };
                   // 在「今天」新建:默认截止今天,否则进不了今天视图
                   if (currentListId === 'today') {
-                    const d = TimeService.getDate();
-                    patch.dueTs = TimeService.fromLocalParts(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+                    const d = civilDate();
+                    patch.dueTs = phoneTime(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
                     patch.hasTime = false;
                   }
-                  addTask(patch);
-                  stickyQuickaddPriority = 'none';
-                  draftPriorityRef.current = 'none';
+                  didaDrafts.commitDraft(quickAdd, () => addTask(patch));
+                  setDraftNote('');
                   setDraftTitle('');
                   setDraftPriority('none');
                   // 若优先级菜单仍开着,先关掉再关添加层
-                  if (prioOpen) back();
-                  back();
+                  back(prioOpen ? 2 : 1);
                 })}
                 className="rounded-full px-5 py-2 text-[15px] font-medium text-white"
                 style={{ background: 'var(--dida-accent)' }}

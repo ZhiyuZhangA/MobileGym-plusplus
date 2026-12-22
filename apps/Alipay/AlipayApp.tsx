@@ -1,4 +1,5 @@
 import { useAlipayStrings } from './hooks/useAlipayStrings';
+import { FundsPage, ServiceSearchPage, HuabeiPage } from './pages/WalletPages';
 import React from 'react';
 import { dimensToCssVars, themeToCssVars } from '../../os/utils/themeToCssVars';
 import { applySkinToThemeColors } from '../../os/SkinService';
@@ -256,6 +257,9 @@ export const AlipayApp: React.FC = () => {
               <Route path="settings/general/home-manage/activity-ambience" element={<ActivityAmbiencePage />} />
               <Route path="settings/general/home-manage/search-box" element={<SearchBoxManagePage />} />
               <Route path="bill" element={<BillsPage />} />
+              <Route path="search" element={<ServiceSearchPage />} />
+              <Route path="huabei" element={<HuabeiPage />} />
+              <Route path="funds" element={<FundsPage />} />
               <Route path="bill/search" element={<BillSearchPage />} />
               <Route path="bill/detail/:id" element={<BillDetailPage />} />
               <Route path="bill/analysis" element={<BillAnalysisPage />} />

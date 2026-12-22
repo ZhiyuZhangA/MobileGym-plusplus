@@ -36,11 +36,14 @@ export default function SearchResultPage() {
   const [appliedFilters, setAppliedFilters] = useDraftField<string[]>(['search', 'filters'], 'appliedFilters', []);
   const [priceAsc, setPriceAsc] = useDraftField(['search', 'filters'], 'priceAsc', true);
 
-  const kw = q.trim().toLowerCase();
+  // A recommendation may omit the spaces between brand and product name.
+  const normalize = (text: string) => text.replace(/\s+/g, '').toLowerCase();
+  const kw = normalize(q);
   let matched = kw
     ? items.filter(
-        (i) => i.title.toLowerCase().includes(kw) || i.category.includes(kw) ||
-          shops.find((sh) => sh.id === i.shopId)?.name.toLowerCase().includes(kw),
+        (i) => [i.title, i.category, i.productType, i.brand, ...(i.keywords ?? [])]
+          .some(term => term && normalize(term).includes(kw)) ||
+          normalize(shops.find((sh) => sh.id === i.shopId)?.name ?? '').includes(kw),
       )
     : items;
   const noResult = matched.length === 0;
@@ -53,7 +56,7 @@ export default function SearchResultPage() {
   });
 
   // 品牌官方卡:搜索词命中店铺名时展示
-  const brandShop = kw ? shops.find((sh) => sh.name.toLowerCase().includes(kw)) : undefined;
+  const brandShop = kw ? shops.find((sh) => normalize(sh.name).includes(kw)) : undefined;
 
   return (
     <div className="flex flex-col h-full bg-app-bg">

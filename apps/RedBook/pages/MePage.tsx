@@ -5,6 +5,7 @@ import { useRedBookView } from '../data/view';
 import { IcSettings, IcMenu, IcShare, IcScan, IcLock, IcContacts, IcClock, IcLightbulb, IcAdd, IcImage, IcSearch } from '../res/icons';
 const Settings = IcSettings, Menu = IcMenu, Share2 = IcShare, ScanLine = IcScan, Lock = IcLock, Users = IcContacts, Clock = IcClock, Lightbulb = IcLightbulb, Plus = IcAdd, ImageIcon = IcImage, Search = IcSearch;
 import { Drawer } from '../components/Drawer';
+import { VisibilityLabel } from '../components/NoteManagement';
 import { useLocation } from 'react-router-dom';
 import { useRedBookGestures } from '../hooks/useRedBookGestures';
 export const MePage: React.FC = () => {
@@ -44,15 +45,13 @@ export const MePage: React.FC = () => {
   })();
 
 
-  // Filter feed based on active tab
+  const published = useMemo(() => (user.publishedNoteIds || []).map(id => view.notesById[id]).filter(Boolean),
+    [user.publishedNoteIds, view.notesById]);
+  const publicCount = published.filter(n => !n.visibility || n.visibility === 'public').length;
   const displayNotes = useMemo(() => {
       if (activeTab === 'notes') {
-          // In a real app, filter by public/private. Here we just show all user's notes for 'public'
-          if (noteSubTab === 'public') {
-              const ids = user.publishedNoteIds || [];
-              return ids.map(id => view.notesById[id]).filter(Boolean);
-          }
-          return []; // Mock empty for private/collection
+          if (noteSubTab === 'collection') return [];
+          return published.filter(n => ((n.visibility ?? 'public') === 'public') === (noteSubTab === 'public'));
       } else if (activeTab === 'collects') {
           const collected = new Set(user.collectedNotes || []);
           return feed.filter(note => collected.has(note.id));
@@ -61,7 +60,7 @@ export const MePage: React.FC = () => {
           return feed.filter(note => liked.has(note.id));
       }
       return [];
-  }, [activeTab, noteSubTab, feed, user.publishedNoteIds, view.notesById, user.likedNotes, user.collectedNotes]);
+  }, [activeTab, noteSubTab, feed, published, user.likedNotes, user.collectedNotes]);
 
   const handleScroll = () => {
       if (containerRef.current) {
@@ -265,13 +264,13 @@ export const MePage: React.FC = () => {
                             className={`cursor-pointer transition-colors ${noteSubTab === 'public' ? 'text-app-text font-medium' : 'text-app-text-muted'}`}
                             {...bindTap('me.tab.notes.public')}
                        >
-                           {s.public} {(user.publishedNoteIds || []).length}
+                           {s.public} {publicCount}
                        </span>
                        <span
                             className={`flex items-center gap-1 cursor-pointer transition-colors ${noteSubTab === 'private' ? 'text-app-text font-medium' : 'text-app-text-muted'}`}
                             {...bindTap('me.tab.notes.private')}
                        >
-                           <Lock size={12} /> {s.private} 0
+                           <Lock size={12} /> {s.private} {published.length - publicCount}
                        </span>
                        <span
                             className={`cursor-pointer transition-colors ${noteSubTab === 'collection' ? 'text-app-text font-medium' : 'text-app-text-muted'}`}
@@ -342,6 +341,9 @@ export const MePage: React.FC = () => {
                                     <div className="text-[13px] text-app-text font-bold line-clamp-2 leading-snug mb-1">
                                         {note.title || note.content}
                                     </div>
+                                    {note.visibility && note.visibility !== 'public' && (
+                                      <span className="text-xs text-app-text-muted"><VisibilityLabel mode={note.visibility} /></span>
+                                    )}
                                 </div>
                             </div>
                         ))}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { CalendarDay, formatCalendarDateKey, getLunarInfo, getWeekNumber, isSameDay } from '../utils/calendarUtils';
-import * as TimeService from '../../../os/TimeService';
+import { displayDate } from '../clock';
 
 interface CalendarGridProps {
     days: CalendarDay[];
@@ -31,7 +31,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
         >
             {Array.from({ length: rows }).map((_, row) => {
                 const rowDays = days.slice(row * 7, row * 7 + 7);
-                const weekNum = getWeekNumber(rowDays[0]?.date ?? TimeService.getDate());
+                const weekNum = getWeekNumber(rowDays[0]?.date ?? displayDate());
                 return (
                     <React.Fragment key={row}>
                         {showWeekNumber && (

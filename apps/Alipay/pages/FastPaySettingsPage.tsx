@@ -34,6 +34,7 @@ export const FastPaySettingsPage: React.FC = () => {
   const s = useAlipayStrings();
   const { bindTap, bindBack, back } = useAlipayGestures();
   const settings = useAlipayStore(s => s.settings);
+  const paymentPassword = useAlipayStore(s => s.userInfo.paymentPassword);
   const setSettings = useAlipayStore(s => s.setSettings);
   const enabled = settings.payment.fastPay.enabled;
   const noPwdEnabled = settings.payment.fastPay.noPwdEnabled;
@@ -53,7 +54,7 @@ export const FastPaySettingsPage: React.FC = () => {
       <div className="fixed top-0 left-0 right-0 h-10 bg-[#DDEBFF] z-10 pointer-events-none"></div>
       <SimplePaymentPasswordModal
         visible={isPasswordOpen}
-        expectedPassword={'000000'}
+        expectedPassword={paymentPassword}
         onSuccess={() => {
           setSettings((prev) => ({
             ...prev,

@@ -20,6 +20,7 @@ const MARKET_INDICES: MarketIndex[] = [
 
 export const FinancePage: React.FC = () => {
   const balance = useAlipayStore(state => state.balance);
+  const yuebao = useAlipayStore(state => state.yuebao);
   const financeServices = useAlipayStore(state => state.financeServices);
   const s = useAlipayStrings();
   const isEnglish = useLocale() === 'en';
@@ -67,7 +68,7 @@ export const FinancePage: React.FC = () => {
               )}
             </div>
             <div className="mt-1 pb-2 text-[32px] font-semibold leading-normal text-white">
-              {assetsVisible ? balance.total.toLocaleString('en-US', { minimumFractionDigits: 2 }) : '****'}
+              {assetsVisible ? (balance.total + yuebao).toLocaleString('en-US', { minimumFractionDigits: 2 }) : '****'}
             </div>
           </div>
           <div className="pb-2 text-center">

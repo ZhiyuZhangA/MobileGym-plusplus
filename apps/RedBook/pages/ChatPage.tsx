@@ -1,5 +1,8 @@
 import { useRedBookStrings } from '../hooks/useRedBookStrings';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, memo } from 'react';
+import { commitDraft, useDraftField } from '../backend';
+import { useActivityId } from '@/os/ActivityContext';
+import { isRestoringPage } from '@/os/backendPage';
 import * as TimeService from '@/os/TimeService';
 import { useParams } from 'react-router-dom';
 import { IcNavBack, IcMore, IcRefresh } from '../res/icons';
@@ -97,8 +100,15 @@ export const ChatPage: React.FC = () => {
   
   // Find existing chat or start empty
   const currentChat = chats.find(c => c.userId === userId);
+  const activity = useActivityId();
+  useEffect(() => {
+    if (!currentChat?.unreadCount || isRestoringPage(activity)) return;
+    useRedBookStore.setState(state => ({
+      chats: state.chats.map(c => c.userId === userId ? { ...c, unreadCount: 0 } : c),
+    }));
+  }, [activity, userId, currentChat?.unreadCount]);
   
-  const [input, setInput] = useState('');
+  const [input, setInput] = useDraftField(['chats', userId ?? ''], 'input', '');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -121,7 +131,7 @@ export const ChatPage: React.FC = () => {
 
   const handleSend = () => {
       if (!input.trim() || !userId) return;
-      sendMessage(userId, input);
+      commitDraft(['chats', userId], () => sendMessage(userId, input.trim()));
       setInput('');
       requestAnimationFrame(() => {
         try {
@@ -199,7 +209,7 @@ export const ChatPage: React.FC = () => {
               <input
                   ref={inputRef}
                   className="w-full bg-transparent text-[15px] text-app-text outline-none placeholder-gray-400"
-                  placeholder={s.message}
+                  placeholder={s.message} aria-label="私信内容"
                   value={input}
                   onChange={e => setInput(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSend()}
@@ -219,6 +229,7 @@ export const ChatPage: React.FC = () => {
                 onPointerDown={(e) => {
                   e.preventDefault();
                 }}
+                data-action="redbook.chat.send"
                 onClick={(e) => {
                   e.preventDefault();
                   handleSend();

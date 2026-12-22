@@ -9,7 +9,7 @@ import type {
   TransitionDeclaration,
   ValueRef,
 } from './navigation.types';
-import { memoryHistoryPopTo } from '../../os/utils/memoryHistoryPopTo';
+import { memoryHistoryPopTo, popCompletedSteps } from '../../os/utils/memoryHistoryPopTo';
 
 export function useAppNavigate() {
   const navigate = useNavigate();
@@ -56,6 +56,9 @@ export function useAppNavigate() {
 
     if (options?.popTo) {
       memoryHistoryPopTo(navigator, options.popTo, { inclusive: options.popToInclusive });
+    } else if (id === 'paypwd.pay.done') {
+      popCompletedSteps(navigator, (path, query) =>
+        path === location.pathname && ['sku', 'pay', 'pwd'].includes(query.get('panel') ?? ''));
     }
     const mode = options?.mode ?? t.mode;
     const navOptions: { replace?: boolean; state?: unknown } = {};

@@ -994,7 +994,7 @@ export const NAVIGATION_DECLARATION = {
     { id: 'trip.ongoing.open', from: '/trip/driver', to: '/trip/ongoing', search: {}, searchParams: {}, mode: 'push', params: {}, label: '司机已到达·开始行程(mock)', ui: { placement: 'content', icon: 'arrow', gesture: 'tap' } },
     { id: 'route.fromOngoing', from: '/trip/ongoing', to: '/route/select', search: {}, searchParams: {}, mode: 'push', params: {}, label: '选择路线', ui: { placement: 'content', icon: 'arrow', gesture: 'tap' } },
     { id: 'safety.fromOngoing', from: '/trip/ongoing', to: '/safety/center', search: {}, searchParams: {}, mode: 'push', params: {}, label: '安全中心', ui: { placement: 'content', icon: 'arrow', gesture: 'tap' } },
-    { id: 'trip.finish.open', from: '/trip/ongoing', to: '/trip/finish', search: {}, searchParams: {}, mode: 'push', params: {}, label: '到达目的地(mock)', ui: { placement: 'content', icon: 'arrow', gesture: 'tap' } },
+    { id: 'trip.finish.open', from: '/trip/ongoing', to: '/trip/finish', search: {}, searchParams: {}, mode: 'replace', params: {}, label: '到达目的地(mock)', ui: { placement: 'content', icon: 'arrow', gesture: 'tap' } },
     { id: 'fee.explain.open', from: '/trip/finish', to: '/fee/explain', search: {}, searchParams: {}, mode: 'push', params: {}, label: '查看费用明细', ui: { placement: 'content', icon: 'arrow', gesture: 'tap' } },
     { id: 'invoice.entry.open', from: '/trip/finish', to: '/invoice/entry', search: {}, searchParams: {}, mode: 'push', params: {}, label: '开发票', ui: { placement: 'content', icon: 'arrow', gesture: 'tap' } },
     { id: 'help.center.open', from: '/trip/finish', to: '/help/center', search: {}, searchParams: {}, mode: 'push', params: {}, label: '联系客服', ui: { placement: 'content', icon: 'arrow', gesture: 'tap' } },

@@ -6,12 +6,12 @@ import { strings } from '../res/strings';
 import { stringsEn } from '../res/strings.en';
 import { useAppStrings } from '@/os/useAppStrings';
 import { useCalendarGestures } from '../hooks/useCalendarGestures';
-import * as TimeService from '@/os/TimeService';
+import { displayDate } from '../clock';
 const calIcon = (name: string) => name ? `/@app-assets/Calendar/icons/${name}.svg` : '';
 
 const formatRangeCN = (startTs: number, endTs: number, allDay: boolean, allDayLabel: string) => {
-  const s = TimeService.fromTimestamp(startTs);
-  const e = TimeService.fromTimestamp(endTs);
+  const s = displayDate(startTs);
+  const e = displayDate(endTs);
   const y = s.getFullYear();
   const m = s.getMonth() + 1;
   const d = s.getDate();
@@ -105,6 +105,7 @@ export const CalendarEventDetailPage: React.FC = () => {
             </>
           )}
 
+          {event.location && <div className="px-5 py-4 text-[15px]">{event.location}</div>}
           {event.description && (
             <>
               <div className="h-px bg-gray-100 dark:bg-white/10 mx-5" />
@@ -158,8 +159,7 @@ export const CalendarEventDetailPage: React.FC = () => {
               <button
                 onClick={() => {
                   deleteEvent(event.id);
-                  back(); // close dialog
-                  setTimeout(() => back(), 50); // go back to previous page
+                  back(2);
                 }}
                 className="flex-1 py-3 text-[16px] text-red-500 font-semibold active:bg-gray-100 dark:active:bg-white/5"
               >

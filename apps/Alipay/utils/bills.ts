@@ -259,6 +259,15 @@ function matchesOrderQuickFilter(
   return true;
 }
 
+/** Only account-balance movements belong in 余额明细. */
+export function balanceEntries(records: AlipayTransferRecord[]) {
+  return records.flatMap(record => {
+    const delta = record.balanceDelta ?? (record.methodId === 'balance' || record.kind === 'recharge' ||
+      !record.methodId ? record.delta : 0);
+    return delta ? [{ ...record, delta }] : [];
+  });
+}
+
 export function enrichTransferRecord(
   record: AlipayTransferRecord,
   bankCards: AlipayBankCard[] = [],
@@ -360,6 +369,10 @@ export function recordMatchesBillFilters(
   if (!keyword) return true;
 
   const haystack = [
+    record.note,
+    record.subject,
+    String(Math.abs(record.delta)),
+    Math.abs(record.delta).toFixed(2),
     record.displayTitle,
     record.counterpartyName,
     record.description,
@@ -390,7 +403,7 @@ export function recordMatchesBillFilters(
     .join(' ')
     .toLowerCase();
 
-  return haystack.includes(keyword);
+  return keyword.split(/\s+/).every(part => haystack.includes(part));
 }
 
 export function isBankPaymentMethod(record: AlipayTransferRecord) {

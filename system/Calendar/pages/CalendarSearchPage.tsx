@@ -5,13 +5,13 @@ import { strings } from '../res/strings';
 import { stringsEn } from '../res/strings.en';
 import { useAppStrings } from '@/os/useAppStrings';
 import { useCalendarGestures } from '../hooks/useCalendarGestures';
-import * as TimeService from '@/os/TimeService';
+import { displayDate } from '../clock';
 import { getSystemSymbolUrl, IcSymbolClear } from '../res/icons';
 import { searchCalendarEvents } from '../domain/eventQueries';
 const calIcon = (name: string) => name ? `/@app-assets/Calendar/icons/${name}.svg` : '';
 
 const formatDateTimeCN = (ts: number, allDay: boolean, allDayLabel: string) => {
-  const d = TimeService.fromTimestamp(ts);
+  const d = displayDate(ts);
   const y = d.getFullYear();
   const m = d.getMonth() + 1;
   const day = d.getDate();
@@ -20,12 +20,11 @@ const formatDateTimeCN = (ts: number, allDay: boolean, allDayLabel: string) => {
   return allDay ? `${y}年${m}月${day}日 ${allDayLabel}` : `${y}年${m}月${day}日 ${hh}:${mm}`;
 };
 
-export const CalendarSearchPage: React.FC = () => {
+export const CalendarSearchPage: React.FC<{ q: string; setQ: (q: string) => void }> = ({ q, setQ }) => {
   const { bindBack, bindTap } = useCalendarGestures();
   const events = useCalendarStore(s => s.events);
   const s = useAppStrings(strings, stringsEn);
 
-  const [q, setQ] = React.useState('');
   const query = q.trim();
 
   const results = React.useMemo(() => {
@@ -49,6 +48,7 @@ export const CalendarSearchPage: React.FC = () => {
             <MaskIcon src={calIcon('miuix_action_icon_search_light')} size={18} />
           </div>
           <input
+            data-action="query"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={s.search}
@@ -67,7 +67,7 @@ export const CalendarSearchPage: React.FC = () => {
       </div>
 
       {/* Results */}
-      <div className="flex-1 overflow-y-auto px-4 pb-6">
+      <div data-scroll-container="results" className="flex-1 overflow-y-auto px-4 pb-6">
         {!query ? (
           <div className="text-sm text-gray-400 mt-10 text-center">{s.search_hint}</div>
         ) : results.length === 0 ? (

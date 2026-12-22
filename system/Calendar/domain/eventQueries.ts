@@ -1,3 +1,4 @@
+import { displayDate, atTime } from '../clock';
 import * as TimeService from '@/os/TimeService';
 import type { CalendarEvent } from '../types';
 
@@ -38,6 +39,14 @@ export function parseClockTime(value: string): { hour: number; minute: number } 
 
 export function parseCalendarDateTime(value: string): number | null {
   if (!ISO_DATE_TIME_RE.test(value)) return null;
+  const local = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)(?::(\d\d)(?:\.(\d+))?)?$/.exec(value);
+  if (local) {
+    const day = parseCalendarDate(local[1]);
+    const clock = parseClockTime(local[2]);
+    const seconds = Number(local[3] ?? 0);
+    if (!day || !clock || seconds > 59) return null;
+    return atTime(day, clock.hour, clock.minute) + seconds * 1000 + Number((local[4] ?? '').padEnd(3, '0'));
+  }
   const timestamp = TimeService.parseToTimestamp(value);
   return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null;
 }
@@ -56,14 +65,15 @@ export function formatLocalDate(date: Date): string {
 }
 
 export function formatLocalDateTime(timestamp: number): string {
-  const date = TimeService.fromTimestamp(timestamp);
+  const date = displayDate(timestamp);
   const year = String(date.getFullYear()).padStart(4, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   const hour = String(date.getHours()).padStart(2, '0');
   const minute = String(date.getMinutes()).padStart(2, '0');
   const second = String(date.getSeconds()).padStart(2, '0');
-  const offsetMinutes = -date.getTimezoneOffset();
+  const offsetMinutes = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(),
+    date.getHours(), date.getMinutes(), date.getSeconds()) - timestamp) / 60000);
   const sign = offsetMinutes >= 0 ? '+' : '-';
   const offsetHour = String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(2, '0');
   const offsetMinute = String(Math.abs(offsetMinutes) % 60).padStart(2, '0');
@@ -97,7 +107,8 @@ export function searchCalendarEvents(
   return events
     .filter((event) => {
       const textMatches = event.title.toLowerCase().includes(query)
-        || (event.description ?? '').toLowerCase().includes(query);
+        || (event.description ?? '').toLowerCase().includes(query)
+        || (event.location ?? '').toLowerCase().includes(query);
       if (!textMatches) return false;
       if (options.rangeStartTs !== undefined && event.endTs <= options.rangeStartTs) return false;
       if (options.rangeEndTs !== undefined && event.startTs >= options.rangeEndTs) return false;

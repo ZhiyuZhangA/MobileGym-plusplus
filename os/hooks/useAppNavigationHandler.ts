@@ -8,13 +8,14 @@ import { AppNavigatorRegistry } from '../AppNavigatorRegistry';
 import { AppLifecycle, type LifecycleEvent } from '../AppLifecycle';
 import { BackDispatcher } from '../BackDispatcher';
 import { useActivityContext } from '../ActivityContext';
-import { setRoute, takeInitialHistory } from '../backendPage';
+import { setRoute, takeInitialHistory, type DescribePage } from '../backendPage';
 import { TaskManager } from '../TaskManager';
 import { useAppReady } from './useAppReady';
 import { syncTracker, getTracker } from '../utils/memoryHistoryTracker';
 import { memoryHistoryPopTo } from '../utils/memoryHistoryPopTo';
 
 interface Options {
+  describePage?: DescribePage;
   onBack: () => boolean;
   onForeground?: () => void;
   onBackground?: () => void;
@@ -127,7 +128,10 @@ export function useAppNavigationHandler(appId: string, options: Options) {
     syncTracker(navigator, location);
     const tracker = getTracker(navigator);
     const stack = tracker?.stack.slice(0, tracker.index).map(entry => entry.pathname + entry.search) ?? [];
-    setRoute(activityId, route, stack.filter(Boolean));
+    // MemoryRouter moves synchronously; React may commit the matching screen several frames later.
+    const renderedKey = location.key;
+    setRoute(activityId, route, stack.filter(Boolean), optionsRef.current.describePage,
+      () => !memory.location || memory.location.key === renderedKey);
   }, [activityId, navigator, location]);
 
   useEffect(() => {

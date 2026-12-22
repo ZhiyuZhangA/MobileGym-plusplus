@@ -6,6 +6,7 @@ import { useStrings } from '../hooks/useStrings';
 import { TopBar, Img, Price, ShopBadge, usePanel, useToast } from '../components/ui';
 import { fmt } from '../utils/format';
 import type { TaobaoStringKey } from '../res/strings';
+import { SharePanel } from '../components/SharePanel';
 import { IcMore, IcSearch } from '../res/icons';
 import { useDraftField } from '../working';
 
@@ -285,6 +286,9 @@ export default function ShopPage() {
         ))}
       </div>
 
+      {panel === 'share' && <SharePanel close={() => back()} toast={showToast}
+        entries={[{ title: shop.name, image: shop.logo, link: 'tb://shop/' + encodeURIComponent(shop.id) }]} />}
+
       {/* 更多面板 */}
       {panel === 'more' && (
         <div className="absolute inset-0 z-40">
@@ -296,7 +300,12 @@ export default function ShopPage() {
                 return (
                   <button
                     key={mKey}
-                    onClick={() => showToast(fmt(s.demoEntryFmt, { name: label }))}
+                    onClick={() => {
+                      if (mKey !== 'moreShare') return showToast(fmt(s.demoEntryFmt, { name: label }));
+                      const next = new URLSearchParams(searchParams);
+                      next.set('panel', 'share');
+                      setSearchParams(next, { replace: true });
+                    }}
                     className="flex flex-col items-center gap-1.5 bg-transparent border-none cursor-pointer"
                   >
                     <span className="w-11 h-11 rounded-full bg-[#F5F5F5] flex items-center justify-center text-[15px]">{label[0]}</span>

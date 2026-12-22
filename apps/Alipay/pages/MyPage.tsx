@@ -3,12 +3,14 @@ import React from 'react';
 import { IcSettings, IcHeadphone, IcNavForward, IcUser, IcFile, IcChart, IcPiggyBank, IcCircle, IcSecureCheck, IcDroplet, IcCard, IcBank, IcBuilding, IcMedical, IcHeart, IcTabHome } from '../res/icons';
 import { useAlipayStore } from '../state';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
+import { useNavigate } from 'react-router-dom';
 export const MyPage: React.FC = () => {
   const userInfo = useAlipayStore(s => s.userInfo);
   const myServicesList = useAlipayStore(s => s.myServicesList);
   const myServicesGrid = useAlipayStore(s => s.myServicesGrid);
   const myCivicServices = useAlipayStore(s => s.myCivicServices);
   const { bindTap } = useAlipayGestures();
+  const navigate = useNavigate();
   const s = useAlipayStrings();
 
   return (
@@ -108,7 +110,7 @@ export const MyPage: React.FC = () => {
            </div>
 
            {/* Huabei Row */}
-           <div className="flex items-center justify-between p-4 active:bg-gray-50">
+           <div className="flex items-center justify-between p-4 active:bg-gray-50" onClick={() => navigate('/huabei')}>
              <div className="flex items-center">
                 <IcCircle size={22} color="#1677FF" className="mr-3"  />
                 <span className="text-base font-medium text-gray-900">{s.huabei}</span>

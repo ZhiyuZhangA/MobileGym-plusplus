@@ -16,6 +16,10 @@ import {
 } from '../utils/runtimeResolvers';
 import { useRedBookStore, type RedBookStoreState } from '../state';
 import type { Comment, Note, User } from '../types';
+import { rasterizeTemplateCard } from '../utils/rasterizeTemplate';
+
+// The writable overlay stores the recipe only. A cover is drawn once per note instance.
+const covers = new WeakMap<Note, string>();
 
 const EMPTY_BASE: RedBookBaseDataset = Object.freeze({
     notesById: Object.freeze({}) as Record<string, Note>,
@@ -216,7 +220,19 @@ export function buildRedBookView(slice: RuntimeSlice, base: RedBookBaseDataset):
         if (item) usersById[item.id] = item;
     }
 
-    return { notesById, usersById, feedIds: viewFeedIds, userIds: Object.keys(usersById) };
+    const feedIds = viewFeedIds.filter(id => {
+        const note = notesById[id];
+        if (!note?.visibility || note.visibility === 'public') return true;
+        // Restricted posts remain accessible in the author's private tab.
+        if (note.authorId === user.id) return false;
+        const listed = note.audienceIds?.includes(user.id);
+        const visible = note.visibility === 'mutual'
+            ? user.followingIds?.includes(note.authorId) && user.followerIds?.includes(note.authorId)
+            : note.visibility === 'allow' ? listed : note.visibility === 'exclude' && !listed;
+        if (!visible) delete notesById[id];
+        return !!visible;
+    });
+    return { notesById, usersById, feedIds, userIds: Object.keys(usersById) };
 }
 
 /** Slow path for a single note: clone + merge overlays + derive counts.
@@ -238,6 +254,14 @@ function resolveNoteSlow(
     isCollected: boolean,
 ): Note | null {
     const note = { ...mergedSource };
+    if (note.templateId && note.coverText && typeof document !== 'undefined') {
+        const image = covers.get(mergedSource) ?? rasterizeTemplateCard(note.templateId, note.coverText);
+        covers.set(mergedSource, image);
+        if (image) {
+            note.images = [image, ...note.images];
+            note.cover = image;
+        }
+    }
     // String-coerce so set membership works when the raw array contains numeric ids
     // (matches Py `_liked_comments_by_note` which also `str(...)`-normalizes).
     const likedCommentIds = likedCommentIdsRaw && likedCommentIdsRaw.length

@@ -1,5 +1,10 @@
 import * as TimeService from '@/os/TimeService';
 
+/** 仅在显示时隐藏手机号中间四位，兼容已脱敏的旧快照。 */
+export function maskPhone(phone: string): string {
+  return phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2');
+}
+
 /** 简易文案模板替换:fmt('剩余{time}自动关闭', { time: '3天' }) */
 export function fmt(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
@@ -21,41 +26,28 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** 列表时间:今天→HH:mm,昨天→昨天,其余→MM-dd */
 export function formatListTime(ts: number): string {
-  const d = TimeService.fromTimestamp(ts);
-  const now = TimeService.getDate();
-  const sameDay =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
-  if (sameDay) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const yesterday = TimeService.fromTimestamp(TimeService.now() - 86400000);
-  if (
-    d.getFullYear() === yesterday.getFullYear() &&
-    d.getMonth() === yesterday.getMonth() &&
-    d.getDate() === yesterday.getDate()
-  ) {
-    return '昨天';
-  }
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const d = TimeService.calendarParts(ts);
+  const age = TimeService.calendarParts().dayNumber - d.dayNumber;
+  if (age === 0) return `${pad(d.hour)}:${pad(d.minute)}`;
+  if (age === 1) return '昨天';
+  return `${pad(d.month)}-${pad(d.day)}`;
 }
 
 export function formatDateTime(ts: number): string {
-  const d = TimeService.fromTimestamp(ts);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const d = TimeService.calendarParts(ts);
+  return `${formatDate(ts)} ${pad(d.hour)}:${pad(d.minute)}:${pad(d.second)}`;
 }
 
 export function formatDate(ts: number): string {
-  const d = TimeService.fromTimestamp(ts);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const d = TimeService.calendarParts(ts);
+  return `${d.year}-${pad(d.month)}-${pad(d.day)}`;
 }
 
-/** 足迹分组标题:今天/昨天/M月d日 */
+/** 足迹分组标题 */
 export function footprintGroupLabel(ts: number): string {
-  const t = formatListTime(ts);
-  if (t === '昨天') return '昨天';
-  if (/^\d{2}:\d{2}$/.test(t)) return '今天';
-  const d = TimeService.fromTimestamp(ts);
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
+  const d = TimeService.calendarParts(ts);
+  const age = TimeService.calendarParts().dayNumber - d.dayNumber;
+  return age === 0 ? '今天' : age === 1 ? '昨天' : `${d.month}月${d.day}日`;
 }
 
 /** 倒计时 mm:ss 或 HH:mm:ss */

@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { IcClose, IcDelete, IcWallet, IcBuilding, IcNavBack, IcCheck, IcNavForward, IcExpand, IcCollapse } from '../res/icons';
+import React, { useEffect } from 'react';
+import { usePageState } from '@/os/hooks/usePageState';
+import { IcClose, IcDelete, IcWallet, IcBuilding, IcNavForward, IcExpand, IcCollapse } from '../res/icons';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import { useLocale } from '@/apps/Alipay/locale';
 import { localizeBankName } from '../utils/localizeBankName';
-import { isPayPinComplete } from '../payPin';
+import { usePaymentPin } from '../payPin';
 import { PayPinCapture } from '@/os/components/PayPinCapture';
 
 interface BankCardInfo {
@@ -17,85 +18,40 @@ interface BankCardInfo {
 
 interface PaymentPasswordModalProps {
   visible: boolean;
-  variant?: 'transfer' | 'cashier';
   amount: string;
   payeeName: string;
-  expectedPassword?: string;
+  expectedPassword: string;
   onSuccess: (methodId: string) => void;
   bankCards?: BankCardInfo[];
-  balance?: { total: number };
   defaultMethodId?: string;
   actionPrefix?: string;
-  maskedPhone?: string;
-  subject?: string;
 }
 
 export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
   visible,
-  variant = 'transfer',
   amount,
   payeeName,
-  expectedPassword: _expectedPassword = '000000',
+  expectedPassword,
   onSuccess,
   bankCards = [],
-  balance,
   defaultMethodId,
   actionPrefix = 'transferPassword',
-  maskedPhone = '',
-  subject = '',
 }) => {
   const s = useAlipayStrings();
   const { bindTap, bindBack } = useAlipayGestures();
   const locale = useLocale();
   const isEnglish = locale === 'en';
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState(false);
-  const calledRef = useRef(false);
-  const [selectedMethodId, setSelectedMethodId] = useState<string>('balance');
-  const [expanded, setExpanded] = useState(false);
-
+  const [selectedMethodId, setSelectedMethodId] = usePageState('selectedMethodId', defaultMethodId ?? 'balance');
+  const [expanded, setExpanded] = usePageState('expanded', false);
   const boundCards = bankCards.filter(c => c.bound);
+  const { password, error, input, handleNumberClick, handleDelete } =
+    usePaymentPin(visible, expectedPassword, () => onSuccess(selectedMethodId));
 
   useEffect(() => {
-    if (visible) {
-      setPassword('');
-      setError(false);
-      calledRef.current = false;
-      setExpanded(false);
-      // 每次进入弹窗都重新选付款方式并输密码，避免沿用上次的银行卡导致「不用再选卡、像没走密码」的体验
-      setSelectedMethodId(defaultMethodId ?? 'balance');
-    } else {
-      setPassword('');
-      calledRef.current = false;
-    }
-  }, [visible, defaultMethodId]);
-
-  useEffect(() => {
-    if (!visible) return;
-    if (password.length === 6) {
-      if (calledRef.current) return;
-      if (isPayPinComplete(password)) {
-        calledRef.current = true;
-        setTimeout(() => {
-          onSuccess(selectedMethodId);
-        }, 200);
-      }
-    } else {
-      if (error && password.length > 0) {
-        setError(false);
-      }
-    }
-  }, [visible, password, onSuccess, selectedMethodId, error]);
-
-  const handleNumberClick = (num: string) => {
-    if (password.length < 6) {
-      setPassword(prev => prev + num);
-    }
-  };
-
-  const handleDelete = () => {
-    setPassword(prev => prev.slice(0, -1));
-  };
+    if (visible) return;
+    setExpanded(false);
+    setSelectedMethodId(defaultMethodId ?? 'balance');
+  }, [visible, defaultMethodId, setExpanded, setSelectedMethodId]);
 
   const handleSelectMethod = (id: string) => {
     setSelectedMethodId(id);
@@ -113,63 +69,6 @@ export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
     </svg>
   );
 
-  const Keypad = () => (
-    <div className="bg-[#D2D5DB] p-[5px] grid grid-cols-3 gap-[5px]">
-      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
-        <button
-          key={num}
-          {...bindTap<HTMLButtonElement>(
-            { kind: 'action', id: `${actionPrefix}.keypad.press` },
-            { params: { digit: String(num) }, onTrigger: () => handleNumberClick(num.toString()) },
-          )}
-          className="bg-white rounded h-[52px] text-[22px] font-medium text-gray-900 active:bg-gray-200"
-        >
-          {num}
-        </button>
-      ))}
-      <div />
-      <button
-        {...bindTap<HTMLButtonElement>(
-          { kind: 'action', id: `${actionPrefix}.keypad.press` },
-          { params: { digit: '0' }, onTrigger: () => handleNumberClick('0') },
-        )}
-        className="bg-white rounded h-[52px] text-[22px] font-medium text-gray-900 active:bg-gray-200"
-      >
-        0
-      </button>
-      <button
-        {...bindTap<HTMLButtonElement>(
-          { kind: 'action', id: `${actionPrefix}.keypad.delete` },
-          { onTrigger: handleDelete },
-        )}
-        className="bg-white rounded h-[52px] flex items-center justify-center text-gray-900 active:bg-gray-200"
-      >
-        <IcDelete size={22} />
-      </button>
-    </div>
-  );
-
-  const PasswordDots = () => (
-    <div className="flex gap-2 justify-center">
-      {[0, 1, 2, 3, 4, 5].map((index) => (
-        <div
-          key={index}
-          className={`w-11 h-11 rounded-lg border flex items-center justify-center bg-white ${
-            index === password.length && !error ? 'border-[#1677FF]' : 'border-gray-200'
-          }`}
-        >
-          {password.length > index && (
-            <div className="w-3 h-3 rounded-full bg-black" />
-          )}
-        </div>
-      ))}
-    </div>
-  );
-
-  // ═══════════════════════════════════════════════════
-  // Transfer variant: bottom-sheet (original design)
-  // ═══════════════════════════════════════════════════
-
   return (
     <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div
@@ -177,7 +76,6 @@ export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         data-keep-keyboard
       >
-        <PayPinCapture value={password} onChange={setPassword} />
         {/* Header */}
         <div className="relative bg-app-surface border-b border-gray-100 p-4 text-center flex-shrink-0">
           <button {...bindBack<HTMLButtonElement>({ stopPropagation: true })} className="absolute left-4 top-4 text-gray-400">
@@ -292,22 +190,9 @@ export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
               )}
             </div>
 
-            {/* Error + password dots */}
-            <div className="h-6 mb-2">
-              {error && <div className="text-[#FF3B30] text-sm animate-pulse">{s.incorrect_payment_password}</div>}
-            </div>
-
-            <div className="flex gap-2 mb-4">
-              {[0, 1, 2, 3, 4, 5].map((index) => (
-                <div
-                  key={index}
-                  className="w-12 h-12 rounded-lg border border-gray-300 bg-app-surface flex items-center justify-center"
-                >
-                  {password.length > index && (
-                    <div className="w-3 h-3 rounded-full bg-black" />
-                  )}
-                </div>
-              ))}
+            <PayPinCapture value={password} onChange={input} />
+            <div className="h-6 mt-2">
+              {error && <div role="alert" className="text-[#FF3B30] text-sm">{s.incorrect_payment_password}</div>}
             </div>
 
             {error && (

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { usePageState } from '@/os/hooks/usePageState';
 import { useLocale } from '@/apps/Alipay/locale';
 import { AmountKeyboard } from '../components/AmountKeyboard';
 import { PaymentPasswordModal } from '../components/PaymentPasswordModal';
@@ -33,13 +34,13 @@ export const TransferAmountPage: React.FC = () => {
   const { bindTap, bindBack, back, go } = useAlipayGestures();
   const s = useAlipayStrings();
   const isEnglish = useLocale() === 'en';
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
+  const [amount, setAmount] = usePageState('amount', '');
+  const [note, setNote] = usePageState('note', '');
   const amountInputRef = useRef<HTMLInputElement>(null);
   const [isAmountInputActive, setIsAmountInputActive] = useState(false);
   const isPasswordModalVisible = searchParams.get('modal') === 'password';
   const contactFromUrl = contactId ? contacts.find((contact: any) => String(contact.id) === String(contactId)) : null;
-  const displayContact = transferDraft?.contact || contactFromUrl || { name: s.manual_input, account: '' };
+  const displayContact = (contactId ? contactFromUrl : transferDraft?.contact) || { name: s.manual_input, account: '' };
 
   const hintText: Record<string, string> = {
     [HINT_KEYS.insufficientBalance]: isEnglish ? 'Insufficient balance' : '余额不足',
@@ -48,50 +49,48 @@ export const TransferAmountPage: React.FC = () => {
 
   const toTransferDisplayName = (name: string) => {
     const base = String(name || '').trim() || s.unknown;
-    if (base.includes('(') && base.includes(')')) return `转账-${base}`;
-    return `转账-${base}(王若彤)`;
+    return `转账-${base}`;
   };
 
   const handlePaymentSuccess = (methodId: string) => {
     const transferAmount = parseFloat(amount);
-    if (Number.isFinite(transferAmount) && transferAmount > 0) {
-      const selectedCard = methodId === 'balance'
-        ? null
-        : (bankCards || []).find(card => card.id === methodId && card.bound) || null;
-      const available = methodId === 'balance'
-        ? Number(balance?.total || 0)
-        : Number(selectedCard?.available || 0);
-      const counterpartyName = toTransferDisplayName(displayContact?.name);
-      const dc = displayContact as { name?: string; account?: string; phone?: string };
-      const typed = String(transferDraft?.inputValue || '').trim();
-      const targetAccount =
-        typed ||
-        String(dc?.account || '').trim() ||
-        String(dc?.phone || '').trim() ||
-        String(dc?.name || '').trim();
-      const transferFields = {
-        counterpartyName,
-        counterpartyAvatar: displayContact?.avatar,
-        note: note ? String(note) : undefined,
-        methodId,
-        kind: 'transfer' as const,
-        detailTimeLabel: '创建时间' as const,
-        transferNote: note ? String(note) : '转账',
-        targetAccount,
-        ...(dc?.phone ? { phoneNumber: String(dc.phone).trim() } : {}),
-      };
-
-      if (available < transferAmount) {
-        recordTransfer({ ...transferFields, delta: 0 });
-        setLastPaymentHint(HINT_KEYS.insufficientBalance);
-        setIsAmountInputActive(false);
-        amountInputRef.current?.blur();
-        back();
-        return;
-      }
-
-      recordTransfer({ ...transferFields, delta: -transferAmount });
+    if (!Number.isFinite(transferAmount) || transferAmount <= 0 || !displayContact.id) {
+      back();
+      return;
     }
+    const selectedCard = methodId === 'balance'
+      ? null
+      : (bankCards || []).find(card => card.id === methodId && card.bound) || null;
+    const available = methodId === 'balance'
+      ? Number(balance?.total || 0)
+      : Number(selectedCard?.available || 0);
+    const counterpartyName = toTransferDisplayName(displayContact?.name);
+    const dc = displayContact as { name?: string; account?: string; phone?: string };
+    const targetAccount =
+      String(dc?.account || '').trim() ||
+      String(dc?.phone || '').trim() ||
+      String(dc?.name || '').trim();
+    const transferFields = {
+      counterpartyName,
+      counterpartyAvatar: displayContact?.avatar,
+      note: note ? String(note) : undefined,
+      methodId,
+      kind: 'transfer' as const,
+      detailTimeLabel: '创建时间' as const,
+      transferNote: note ? String(note) : '转账',
+      targetAccount,
+      ...(dc?.phone ? { phoneNumber: String(dc.phone).trim() } : {}),
+    };
+
+    if (available < transferAmount) {
+      setLastPaymentHint(HINT_KEYS.insufficientBalance);
+      setIsAmountInputActive(false);
+      amountInputRef.current?.blur();
+      back();
+      return;
+    }
+
+    const billId = recordTransfer({ ...transferFields, recipientId: String(displayContact.id), delta: -transferAmount });
 
     let paymentMethodLabel = '账户余额';
     if (methodId === 'yuebao') {
@@ -101,7 +100,8 @@ export const TransferAmountPage: React.FC = () => {
       if (card) paymentMethodLabel = `${card.bankName}(${card.last4})`;
     }
 
-    setTransferReceipt({ amount, contact: displayContact, paymentMethod: paymentMethodLabel });
+    setTransferReceipt({ billId, amount, contact: displayContact, paymentMethod: paymentMethodLabel });
+    setTransferDraft(null);
     setLastPaymentHint(HINT_KEYS.transferSuccess);
     go('transfer.success.open');
   };
@@ -119,15 +119,6 @@ export const TransferAmountPage: React.FC = () => {
     setIsAmountInputActive(false);
     amountInputRef.current?.blur();
   }, [isPasswordModalVisible]);
-
-  useEffect(() => {
-    if (!contactId) return;
-    const contact = contactFromUrl;
-    if (!contact) return;
-    const currentId = transferDraft?.contact?.id;
-    if (String(currentId) === String(contact.id)) return;
-    setTransferDraft({ contact, inputValue: contact.name });
-  }, [contactFromUrl, contactId, setTransferDraft, transferDraft?.contact?.id]);
 
   const handleAmountKey = (key: string) => {
     setAmount(previous => {
@@ -164,7 +155,6 @@ export const TransferAmountPage: React.FC = () => {
         expectedPassword={paymentPassword}
         onSuccess={handlePaymentSuccess}
         bankCards={bankCards}
-        balance={balance}
       />
 
       <div className="sticky top-0 z-20 flex items-center justify-between bg-app-bg px-4 pb-2 pt-4">
@@ -250,8 +240,8 @@ export const TransferAmountPage: React.FC = () => {
             <button
               className={`w-full rounded-full py-3 text-lg font-medium text-white shadow-sm ${amount ? 'bg-app-primary' : 'cursor-not-allowed bg-app-primary/50'}`}
               style={{ transition: 'color var(--app-duration-short) var(--app-easing-standard), background-color var(--app-duration-short) var(--app-easing-standard)' }}
-              disabled={!amount}
-              {...(amount ? bindTap<HTMLButtonElement>('transferAmount.password.open') : {})}
+              disabled={!(Number(amount) > 0)}
+              {...(Number(amount) > 0 ? bindTap<HTMLButtonElement>('transferAmount.password.open') : {})}
             >
               {s.transfer}
             </button>

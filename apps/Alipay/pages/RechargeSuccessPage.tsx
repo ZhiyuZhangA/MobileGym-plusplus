@@ -93,7 +93,7 @@ export const RechargeSuccessPage: React.FC = () => {
       <div className="px-4 py-3 flex items-center justify-between">
         <div />
         <span className="text-lg font-medium">{s.recharge_success_title}</span>
-        <button onClick={() => go('recharge.success.toHome')} className="text-sm text-white">{s.recharge_success_home}</button>
+        <button onClick={() => go('recharge.success.toHome', {}, { popTo: '/' })} className="text-sm text-white">{s.recharge_success_home}</button>
       </div>
 
       <div className="flex flex-col items-center mt-8 mb-10">

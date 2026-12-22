@@ -2,10 +2,12 @@ import React from 'react';
 import { useStrings } from '../hooks/useStrings';
 import { TopBar, EmptyState } from '../components/ui';
 import { IcUsers, IcComment } from '../res/icons';
+import { useShareContacts } from '../hooks/useShareContacts';
+import { maskPhone } from '../utils/format';
 
-/** 通讯录(spec: message.contacts,IMG_8715,P2 展示页) */
 export default function ContactsPage() {
   const s = useStrings();
+  const contacts = useShareContacts();
   return (
     <div className="flex flex-col h-full bg-app-bg">
       <TopBar title={s.contactsTitle} rightContent={<IcUsers size={18} className="text-app-text" />} />
@@ -29,10 +31,14 @@ export default function ContactsPage() {
           <span className="text-[15px] font-semibold">{s.myFriendsLabel}</span>
           <span className="text-app-text-muted">›</span>
         </div>
-        <EmptyState text={s.noFriendsText} hint={s.addFriendHint} />
-        <div className="flex justify-center">
-          <button className="text-[14px] rounded-full border border-[#DDDDDD] bg-app-surface px-6 py-2 cursor-pointer">{s.goAddLabel}</button>
-        </div>
+        {contacts.length ? <div className="my-3 rounded-xl bg-app-surface px-3">
+          {contacts.map(c => <div key={c.phone} className="flex items-center gap-3 border-b border-app-border py-3 last:border-none">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full text-white"
+              style={{ backgroundColor: c.color || '#6886ba' }}>{c.name[0]}</span>
+            <span className="flex-1 text-sm">{c.name}</span>
+            <span className="text-xs text-app-text-muted">{maskPhone(c.phone)}</span>
+          </div>)}
+        </div> : <EmptyState text={s.noFriendsText} hint={s.addFriendHint} />}
       </div>
     </div>
   );

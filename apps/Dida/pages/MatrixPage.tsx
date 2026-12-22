@@ -1,6 +1,7 @@
+import { didaDrafts } from '../backend';
 import React, { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import * as TimeService from '../../../os/TimeService';
+import { civilDate, phoneTime } from '../dates';
 import { useDidaStore } from '../state';
 import { useDidaGestures } from '../hooks/useDidaGestures';
 import { useDidaTheme } from '../hooks/useDidaTheme';
@@ -43,10 +44,12 @@ const MatrixPage: React.FC = () => {
   const guideOpen = params.get('guide') === 'open';
 
   const order = normalizeOrder(quadrantOrder);
-  const [draftTitle, setDraftTitle] = useState('');
-  const [draftQuad, setDraftQuad] = useState<Quadrant>(4);
+  const [draftTitle, setDraftTitle] = didaDrafts.useDraftField(['matrix'], 'draftTitle', '');
+  const [draftQuad, setDraftQuad] = didaDrafts.useDraftField<Quadrant>(['matrix'], 'draftQuad', 4);
   const inputRef = useRef<HTMLInputElement>(null);
-  const quadRef = useRef<Quadrant>(4);
+  React.useEffect(() => {
+    if (!addOpen) { setDraftTitle(''); setDraftQuad(4); }
+  }, [addOpen, setDraftTitle, setDraftQuad]);
   const dragFromRef = useRef<number | null>(null);
   const [draggingSlot, setDraggingSlot] = useState<number | null>(null);
   const [hoverSlot, setHoverSlot] = useState<number | null>(null);
@@ -64,26 +67,25 @@ const MatrixPage: React.FC = () => {
       showToast(t('common.titleRequired'));
       return;
     }
-    const q = quadRef.current;
+    const q = draftQuad;
     const defs = QUADRANT_CREATE_DEFAULTS[q];
-    const today = TimeService.getDate();
+    const today = civilDate();
     const dueTs =
       defs.dueOffsetDays === null
         ? null
-        : TimeService.fromLocalParts(
-            today.getFullYear(),
-            today.getMonth(),
-            today.getDate() + defs.dueOffsetDays,
-          ).getTime();
-    addTask({
+        : phoneTime(
+            today.getUTCFullYear(),
+            today.getUTCMonth(),
+            today.getUTCDate() + defs.dueOffsetDays,
+          );
+    didaDrafts.commitDraft(['matrix'], () => addTask({
       title,
       quadrant: q,
       priority: defs.priority,
       dueTs,
       hasTime: false,
-    });
+    }));
     setDraftTitle('');
-    quadRef.current = 4;
     setDraftQuad(4);
     back();
   };
@@ -301,7 +303,7 @@ const MatrixPage: React.FC = () => {
                     key={opt.q}
                     data-keep-keyboard="true"
                     onPointerDown={(e) => e.preventDefault()}
-                    {...action(opt.id, () => { quadRef.current = opt.q; setDraftQuad(opt.q); })}
+                    {...action(opt.id, () => { setDraftQuad(opt.q); })}
                     className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px]"
                     style={{ background: on ? color : 'var(--dida-elevated)', color: on ? '#fff' : 'var(--dida-text)' }}
                   >

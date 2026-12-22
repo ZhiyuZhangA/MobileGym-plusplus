@@ -1,5 +1,5 @@
 import React from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { ORDER_TABS } from '../constants';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
@@ -34,6 +34,13 @@ export default function OrdersPage() {
     cancelled: s.orderStatusCancelled,
   };
   const [toast, showToast] = useToast();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  React.useEffect(() => {
+    if (navigationType === 'REPLACE' && location.state?.refundSubmitted) {
+      showToast(s.refundSubmitSuccessToast);
+    }
+  }, [location, navigationType, showToast, s.refundSubmitSuccessToast]);
   const [orderQuery, setOrderQuery] = useDraftField(['orders'], 'orderQuery', '');
 
   const orders = useTaobaoStore((s) => s.orders);
@@ -178,7 +185,10 @@ export default function OrdersPage() {
                   </div>
                 ))}
                 <div className="text-right text-[12px] mt-1.5">
-                  {o.status === 'pendingPayment' ? s.needToPayLabel : o.status === 'cancelled' ? s.amountDue : s.paidAmountLabel} <Price value={o.paidAmount} size="m" />
+                  {o.friendPay ? '等待朋友付款' : o.installments && o.status !== 'cancelled'
+                    ? (o.status === 'refunded' ? '首期已退' : o.paidInstallments ? '已付首期' : '首期待付')
+                    : o.status === 'pendingPayment' ? s.needToPayLabel : o.status === 'cancelled' ? s.amountDue : s.paidAmountLabel}
+                  <Price value={o.status === 'cancelled' ? o.paidAmount : o.installments?.[0] ?? o.paidAmount} size="m" />
                 </div>
               </div>
               {/* 操作按钮 */}

@@ -92,9 +92,12 @@ export function computeUnread(conv: ConversationItem, chatHistory: Record<string
 // ── State interface ─────────────────────────────────────────────────
 
 export interface AlipayStoreState {
+  huabeiDebt: number;
   userInfo: typeof ALIPAY_CONFIG.userInfo;
   language: typeof ALIPAY_CONFIG.language | null;
   balance: typeof ALIPAY_CONFIG.balance;
+  yuebao: number;
+  huabei: number;
   transferRecords: typeof ALIPAY_CONFIG.transferRecords;
   notifications: NotificationCard[];
   quickActions: typeof ALIPAY_CONFIG.quickActions;
@@ -117,7 +120,7 @@ export interface AlipayStoreState {
   billSearchHistory: string[];
   // Ephemeral (excluded from persistence)
   transferDraft: { contact?: any; inputValue?: string } | null;
-  transferReceipt: { amount: string; contact?: any; paymentMethod?: string } | null;
+  transferReceipt: { billId: string; amount: string; contact?: any; paymentMethod?: string } | null;
 }
 
 // ── Actions interface ───────────────────────────────────────────────
@@ -126,6 +129,7 @@ export interface AlipayActions {
   setLanguage: (lang: typeof ALIPAY_CONFIG.language | null) => void;
   deductBalance: (amount: number) => void;
   recordTransfer: (params: {
+    recipientId?: string;
     counterpartyName: string;
     counterpartyAvatar?: string;
     delta: number;
@@ -154,11 +158,12 @@ export interface AlipayActions {
     merchantOrderId?: string;
     rewardPoints?: number;
     includeInBudget?: boolean;
-  }) => void;
+  }) => string;
+  notifyTransfer: (billId: string, text: string) => void;
   updateTransferRecord: (id: string, patch: Partial<Pick<AlipayTransferRecord, 'note' | 'category' | 'includeInBudget'>>) => void;
   setSettings: (updater: AlipaySettings | ((prev: AlipaySettings) => AlipaySettings)) => void;
   setTransferDraft: (draft: { contact?: any; inputValue?: string } | null) => void;
-  setTransferReceipt: (receipt: { amount: string; contact?: any; paymentMethod?: string } | null) => void;
+  setTransferReceipt: (receipt: AlipayStoreState['transferReceipt']) => void;
   setLastPaymentHint: (hint: string | null) => void;
   // Payment extensions
   bindBankCard: (card: Omit<AlipayBankCard, 'bound'>) => void;
@@ -167,7 +172,7 @@ export interface AlipayActions {
   upsertSubscription: (sub: AlipaySubscription) => void;
   redeemRechargeCard: (code: string) => { ok: boolean; value?: number; reason?: string };
   setPaymentPassword: (oldPwd: string | null, newPwd: string) => { ok: boolean; reason?: string };
-  sendChatMessage: (conversationId: string, text: string) => void;
+  sendChatMessage: (conversationId: string, text: string, shot?: {id: string; source: string}) => void;
   markConversationRead: (conversationId: string) => void;
   markAllConversationsRead: () => void;
   addBillSearchHistory: (keyword: string) => void;
@@ -180,6 +185,8 @@ const initialState: AlipayStoreState = {
   userInfo: ALIPAY_CONFIG.userInfo,
   language: ALIPAY_CONFIG.language,
   balance: ALIPAY_CONFIG.balance,
+  yuebao: ALIPAY_CONFIG.yuebao,
+  huabei: ALIPAY_CONFIG.huabei,
   transferRecords: ALIPAY_CONFIG.transferRecords,
   notifications: ALIPAY_CONFIG.notifications as NotificationCard[],
   quickActions: ALIPAY_CONFIG.quickActions,
@@ -202,6 +209,7 @@ const initialState: AlipayStoreState = {
   billSearchHistory: [],
   transferDraft: null,
   transferReceipt: null,
+  huabeiDebt: 0,
 };
 
 // ── Store ──────────────────────────────────────────────────────────
@@ -257,6 +265,7 @@ export const useAlipayStore = createAppStoreWithActions<AlipayStoreState, Alipay
 
       const nextRecord = enrichTransferRecord({
         id: `tr_${timestamp}_${Math.random().toString(16).slice(2)}`,
+        ...(params.recipientId ? { recipientId: params.recipientId } : {}),
         counterpartyName: params.counterpartyName,
         counterpartyAvatar: params.counterpartyAvatar ?? '',
         delta,
@@ -288,9 +297,12 @@ export const useAlipayStore = createAppStoreWithActions<AlipayStoreState, Alipay
       }, nextBankCards);
 
       set({
+        ...(methodId === 'huabei' || methodId === 'yuebao'
+          ? { [methodId]: Math.round((s[methodId] + delta) * 100) / 100 } : {}),
+        ...(methodId === 'huabei' ? { huabeiDebt: Math.round((s.huabeiDebt - delta) * 100) / 100 } : {}),
         balance: {
           ...s.balance,
-          total: nextBalanceTotal,
+          total: Math.round(nextBalanceTotal * 100) / 100,
         },
         bankCards: nextBankCards,
         transferRecords: [
@@ -298,6 +310,18 @@ export const useAlipayStore = createAppStoreWithActions<AlipayStoreState, Alipay
           ...s.transferRecords,
         ],
       });
+      return nextRecord.id;
+    },
+
+    notifyTransfer: (billId, text) => {
+      const { transferRecords } = get();
+      const bill = transferRecords.find(row => row.id === billId);
+      if (!bill?.recipientId || bill.kind !== 'transfer' || bill.delta >= 0 || bill.notification) return;
+      const notification: ChatMessage = {
+        id: 'notice_' + billId, senderId: 'self', type: 'transfer',
+        content: text, timestamp: TimeService.now(),
+      };
+      set({ transferRecords: transferRecords.map(row => row === bill ? { ...row, notification } : row) });
     },
 
     updateTransferRecord: (id, patch) => {
@@ -462,13 +486,14 @@ export const useAlipayStore = createAppStoreWithActions<AlipayStoreState, Alipay
       return { ok: true };
     },
 
-    sendChatMessage: (conversationId, text) => {
+    sendChatMessage: (conversationId, text, shot) => {
       const s = get();
       const now = TimeService.now();
       const newMsg: ChatMessage = {
         id: `cm_${now}_${Math.random().toString(16).slice(2, 8)}`,
         senderId: 'self',
-        type: 'text',
+        type: shot ? 'image' : 'text',
+        ...(shot && { screenshotId: shot.id, source: shot.source }),
         content: text,
         timestamp: now,
       };

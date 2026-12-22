@@ -52,6 +52,10 @@ export interface TbItem {
   gallery?: string[];
   freeShipping: boolean;
   category: string;
+  productType?: string;
+  brand?: string;
+  attributes?: Record<string, string | number | boolean>;
+  keywords?: string[];
 }
 
 export interface TbReview {
@@ -111,15 +115,28 @@ export interface TbLogisticsNode {
   timestamp: number;
 }
 
+export interface FriendPay {
+  phone: string;
+  requestedAt: number;
+  reminders: string[];
+}
+
 export interface TbOrder {
+  note?: string;
+  friendPay?: FriendPay;
+  installments?: number[];
+  paidInstallments?: 0 | 1;
   id: string;
   orderNo: string;
+  tradeNo?: string;
   shopId: string;
   shopName: string;
   shopBadge: 'tmall' | 'taobao';
   lines: TbOrderLine[];
   itemTotal: number;
   shopDiscount: number;
+  couponId?: string;
+  couponTitle?: string;
   shippingFee: number;
   paidAmount: number;
   status: TbOrderStatus;
@@ -160,9 +177,13 @@ export interface TbRefund {
 }
 
 export interface TbChatMessage {
+  friendPay?: { action: 'request' | 'reminder'; amount: number };
+  orderId?: string;
   id: string;
   sender: 'me' | 'peer';
-  type: 'text' | 'itemCard' | 'addressConfirm';
+  type: 'text' | 'itemCard' | 'addressConfirm' | 'image';
+  screenshotId?: string;
+  source?: string;
   content: string;
   itemId?: string;
   timestamp: number;
@@ -172,7 +193,8 @@ export interface TbChatMessage {
 
 export interface TbChat {
   id: string;
-  kind: 'shop' | 'system' | 'ai';
+  kind: 'shop' | 'system' | 'ai' | 'user';
+  phone?: string;
   shopId: string | null;
   name: string;
   avatar: string;
@@ -205,6 +227,10 @@ export interface TbMyReview {
 }
 
 export interface TbCheckout {
+  installmentCount?: number;
+  couponId?: string;
+  couponTitle?: string;
+  couponDiscount?: number;
   lines: TbOrderLine[];
   shopId: string;
   source: 'cart' | 'buyNow';
@@ -262,13 +288,16 @@ export interface TaobaoActions {
   // 下单/支付
   beginCheckout: (checkout: Omit<TbCheckout, 'addressId' | 'payMethod' | 'note'>) => void;
   setCheckoutAddress: (addressId: string) => void;
-  setCheckoutPayMethod: (m: string) => void;
+  setCheckoutPayMethod: (m: string, count?: number) => void;
   setCheckoutNote: (note: string) => void;
+  setCheckoutCoupon: (coupon?: TbCoupon) => void;
   /** 立即支付:创建待付款订单,返回 orderId */
-  createOrder: () => string;
+  createOrder: (couponId?: string, friendPay?: FriendPay) => string;
   /** 支付完成:待付款 → 待发货 */
   markOrderPaid: (orderId: string, fromCheckout?: boolean) => boolean;
-  setOrderPayMethod: (orderId: string, method: string) => void;
+  setOrderPayMethod: (orderId: string, method: string, count?: number) => void;
+  requestFriendPay: (orderId: string, friend: FriendPay) => boolean;
+  remindFriend: (orderId: string, channel: string) => void;
   setOrderAddress: (orderId: string, addressId: string) => void;
   cancelOrder: (orderId: string, reason: string) => void;
   deleteCancelledOrder: (orderId: string) => void;
@@ -287,7 +316,9 @@ export interface TaobaoActions {
   joinShopMember: (shopId: string) => void;
   /** 确保该店铺存在会话(无则创建),返回 chatId —— 修复"所有客服跳同一家店" */
   ensureShopChat: (shopId: string) => string;
-  sendChatMessage: (chatId: string, content: string) => void;
+  shareToContact: (phone: string, name: string, cards: { content: string; itemId?: string }[]) => void;
+  sendChatMessage: (chatId: string, content: string, orderId?: string) => void;
+  sendChatPhoto: (chatId: string, shot: { id: string; source: string }) => void;
   sendChatItemCard: (chatId: string, itemId: string) => void;
   confirmChatAddress: (chatId: string, messageId: string) => void;
   toggleChatSticky: (chatId: string) => void;

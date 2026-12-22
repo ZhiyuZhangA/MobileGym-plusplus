@@ -1,19 +1,21 @@
 import { createAppStoreWithActions } from '../../os/createAppStore';
 import * as TimeService from '../../os/TimeService';
+import { nextPhoneId } from '@/os/backendSystem';
+import { civilDate, phoneTime } from './dates';
 import { DIDA_CONFIG } from './data';
 import { DATA_VERSION } from './constants';
 import type { FullState, AppActions, Task, TaskList, FocusRecord } from './types';
 
 /** 由「相对天数 + 当天分钟」构造 simulated ts */
 function dayTs(offsetDays: number, timeMin: number | null): number {
-  const d = TimeService.getDate();
+  const d = civilDate();
   const h = timeMin === null ? 0 : Math.floor(timeMin / 60);
   const m = timeMin === null ? 0 : timeMin % 60;
-  return TimeService.fromLocalParts(d.getFullYear(), d.getMonth(), d.getDate() + offsetDays, h, m).getTime();
+  return phoneTime(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + offsetDays, h, m);
 }
 
 function buildInitialState(): FullState {
-  const now = TimeService.now();
+  const now = Math.floor(TimeService.now());
   const tasks: Task[] = DIDA_CONFIG.tasks.map((raw, i) => ({
     id: raw.id,
     title: raw.title,
@@ -54,6 +56,7 @@ function buildInitialState(): FullState {
     lists,
     tasks,
     records,
+    feedback: [],
     settings: { ...DIDA_CONFIG.settings },
     stats: { ...DIDA_CONFIG.stats },
     currentListId: 'today',
@@ -65,6 +68,8 @@ const initialState = buildInitialState();
 
 let idCounter = 0;
 function genId(prefix: string): string {
+  const id = nextPhoneId('dida', prefix);
+  if (id) return id;
   idCounter += 1;
   return `${prefix}_${TimeService.now().toString(36)}_${idCounter}`;
 }
@@ -73,6 +78,7 @@ export const useDidaStore = createAppStoreWithActions<FullState, AppActions>(
   'dida',
   initialState,
   (set) => ({
+    sendFeedback: (text) => set((s) => ({ feedback: [...(s.feedback ?? []), text] })),
     showToast: (msg) =>
       set((s) => ({ _temp: { ...s._temp, toast: msg, toastSeq: s._temp.toastSeq + 1 } })),
 
@@ -98,7 +104,7 @@ export const useDidaStore = createAppStoreWithActions<FullState, AppActions>(
           completedAt: null,
           pinned: false,
           order: s.tasks.length,
-          createdAt: TimeService.now(),
+          createdAt: Math.floor(TimeService.now()),
         };
         return { tasks: [task, ...s.tasks] };
       });
@@ -114,7 +120,7 @@ export const useDidaStore = createAppStoreWithActions<FullState, AppActions>(
       set((s) => ({
         tasks: s.tasks.map((t) =>
           t.id === id
-            ? { ...t, completed: !t.completed, completedAt: !t.completed ? TimeService.now() : null }
+            ? { ...t, completed: !t.completed, completedAt: !t.completed ? Math.floor(TimeService.now()) : null }
             : t,
         ),
       })),
@@ -140,19 +146,21 @@ export const useDidaStore = createAppStoreWithActions<FullState, AppActions>(
         ),
       })),
 
-    startFocus: (type, taskId) =>
+    startFocus: (type, taskId) => {
+      const startTs = Math.floor(TimeService.now());
       set((s) => ({
         _temp: {
           ...s._temp,
-          activeFocus: { type, taskId, startedRealTs: TimeService.realNow(), accumSec: 0, paused: false },
+          activeFocus: { type, taskId, startTs, segmentTs: startTs, accumSec: 0, paused: false },
         },
-      })),
+      }));
+    },
 
     pauseFocus: () =>
       set((s) => {
         const af = s._temp.activeFocus;
         if (!af || af.paused) return {} as Partial<FullState>;
-        const acc = af.accumSec + (TimeService.realNow() - af.startedRealTs) / 1000;
+        const acc = elapsedSeconds(af);
         return { _temp: { ...s._temp, activeFocus: { ...af, accumSec: acc, paused: true } } };
       }),
 
@@ -160,7 +168,7 @@ export const useDidaStore = createAppStoreWithActions<FullState, AppActions>(
       set((s) => {
         const af = s._temp.activeFocus;
         if (!af || !af.paused) return {} as Partial<FullState>;
-        return { _temp: { ...s._temp, activeFocus: { ...af, startedRealTs: TimeService.realNow(), paused: false } } };
+        return { _temp: { ...s._temp, activeFocus: { ...af, segmentTs: Math.floor(TimeService.now()), paused: false } } };
       }),
 
     stopFocus: () => {
@@ -168,14 +176,14 @@ export const useDidaStore = createAppStoreWithActions<FullState, AppActions>(
       set((s) => {
         const af = s._temp.activeFocus;
         if (!af) return {} as Partial<FullState>;
-        const elapsedSec = af.paused ? af.accumSec : af.accumSec + (TimeService.realNow() - af.startedRealTs) / 1000;
+        const elapsedSec = elapsedSeconds(af);
         const durationMin = Math.max(0, Math.round(elapsedSec / 60));
-        const now = TimeService.now();
+        const now = Math.floor(TimeService.now());
         const rec: FocusRecord = {
           id,
           taskId: af.taskId,
           taskName: af.taskId ? s.tasks.find((t) => t.id === af.taskId)?.title ?? '专注' : '专注',
-          startTs: now - durationMin * 60000,
+          startTs: af.startTs,
           endTs: now,
           durationMin,
           type: af.type,
@@ -210,3 +218,7 @@ export const useDidaStore = createAppStoreWithActions<FullState, AppActions>(
     },
   },
 );
+
+export function elapsedSeconds(af: NonNullable<FullState['_temp']['activeFocus']>) {
+  return af.accumSec + (af.paused ? 0 : Math.max(0, TimeService.now() - af.segmentTs) / 1000);
+}

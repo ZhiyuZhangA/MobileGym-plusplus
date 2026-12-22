@@ -1,6 +1,8 @@
-import React, { useRef, useState } from 'react';
+import { usePageState } from '@/os/hooks/usePageState';
+import { didaDrafts } from '../backend';
+import React, { useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import * as TimeService from '../../../os/TimeService';
+import { civilDate, phoneTime, calendarDate } from '../dates';
 import { useDidaStore } from '../state';
 import { useDidaGestures } from '../hooks/useDidaGestures';
 import { useDidaTheme } from '../hooks/useDidaTheme';
@@ -29,27 +31,28 @@ const CalendarPage: React.FC = () => {
   const toggleComplete = useDidaStore((s) => s.toggleComplete);
   const showToast = useDidaStore((s) => s.showToast);
 
-  const today = TimeService.getDate();
-  const [selDay, setSelDay] = useState(today.getDate());
-  const [draftTitle, setDraftTitle] = useState('');
+  const today = civilDate();
+  const [selDay, setSelDay] = usePageState('selDay', today.getUTCDate());
+  const [draftTitle, setDraftTitle] = didaDrafts.useDraftField(['calendar'], 'draftTitle', '');
   const inputRef = useRef<HTMLInputElement>(null);
-  const year = today.getFullYear();
-  const month = today.getMonth();
-  const firstWeekday = TimeService.fromLocalParts(year, month, 1).getDay();
+  const year = today.getUTCFullYear();
+  const month = today.getUTCMonth();
+  const firstWeekday = calendarDate(year, month, 1).getUTCDay();
   const startPad = (firstWeekday - startOfWeek + 7) % 7;
-  const daysInMonth = TimeService.fromLocalParts(year, month + 1, 0).getDate();
+  const daysInMonth = calendarDate(year, month + 1, 0).getUTCDate();
   const weekLabels = Array.from({ length: 7 }, (_, i) => WD[(i + startOfWeek) % 7]);
 
   const calview = params.get('calview') || 'month';
   const viewOpen = params.get('view') === 'open';
   const addOpen = params.get('sheet') === 'add';
+  React.useEffect(() => { if (!addOpen) setDraftTitle(''); }, [addOpen, setDraftTitle]);
   const monthLabel = locale === 'en' ? MONTHS_EN[month] : `${month + 1}月`;
 
   const tasksOn = (y: number, m: number, d: number) =>
     tasks.filter((tk) => {
       if (tk.dueTs === null) return false;
-      const dt = TimeService.fromTimestamp(tk.dueTs);
-      return dt.getFullYear() === y && dt.getMonth() === m && dt.getDate() === d;
+      const dt = civilDate(tk.dueTs);
+      return dt.getUTCFullYear() === y && dt.getUTCMonth() === m && dt.getUTCDate() === d;
     });
 
   const dayTasks = tasksOn(year, month, selDay);
@@ -65,11 +68,11 @@ const CalendarPage: React.FC = () => {
   for (let d = 1; d <= daysInMonth; d++) monthCells.push(d);
 
   // 选中日所在周的 7 天(可跨月)，周起始跟随设置
-  const selDate = TimeService.fromLocalParts(year, month, selDay);
-  const offsetFromWeekStart = (selDate.getDay() - startOfWeek + 7) % 7;
+  const selDate = calendarDate(year, month, selDay);
+  const offsetFromWeekStart = (selDate.getUTCDay() - startOfWeek + 7) % 7;
   const weekDays: (DayRef | null)[] = Array.from({ length: 7 }, (_, i) => {
-    const dt = TimeService.fromLocalParts(year, month, selDay - offsetFromWeekStart + i);
-    return { y: dt.getFullYear(), m: dt.getMonth(), d: dt.getDate() };
+    const dt = calendarDate(year, month, selDay - offsetFromWeekStart + i);
+    return { y: dt.getUTCFullYear(), m: dt.getUTCMonth(), d: dt.getUTCDate() };
   });
 
   const shiftDay = (delta: number) => {
@@ -84,17 +87,17 @@ const CalendarPage: React.FC = () => {
       showToast(t('common.titleRequired'));
       return;
     }
-    const dueTs = TimeService.fromLocalParts(year, month, selDay).getTime();
-    addTask({ title, dueTs, hasTime: false });
+    const dueTs = phoneTime(year, month, selDay);
+    didaDrafts.commitDraft(['calendar'], () => addTask({ title, dueTs, hasTime: false }));
     setDraftTitle('');
     back();
   };
 
   const formatTaskTime = (tk: Task) => {
     if (!tk.hasTime || tk.dueTs === null) return t('calendar.allDay');
-    const d = TimeService.fromTimestamp(tk.dueTs);
-    const h = d.getHours();
-    const mm = String(d.getMinutes()).padStart(2, '0');
+    const d = civilDate(tk.dueTs);
+    const h = d.getUTCHours();
+    const mm = String(d.getUTCMinutes()).padStart(2, '0');
     if (timeFormat === '12h') {
       const am = h < 12;
       const h12 = h % 12 === 0 ? 12 : h % 12;
@@ -125,14 +128,14 @@ const CalendarPage: React.FC = () => {
     </div>
   );
 
-  const weekdayLabel = locale === 'en' ? WD_EN[selDate.getDay()] : WD_ZH[selDate.getDay()];
+  const weekdayLabel = locale === 'en' ? WD_EN[selDate.getUTCDay()] : WD_ZH[selDate.getUTCDay()];
   const dayHeroDate =
     locale === 'en' ? `${MONTHS_EN[month]} ${selDay}` : `${month + 1}月${selDay}日`;
 
   // 顶部标题:月/周=月份;日=Today/日期
   const headerTitle =
     calview === 'day'
-      ? (selDay === today.getDate() ? t('common.today') : dayHeroDate)
+      ? (selDay === today.getUTCDate() ? t('common.today') : dayHeroDate)
       : monthLabel;
 
   return (
@@ -158,7 +161,7 @@ const CalendarPage: React.FC = () => {
                     className="flex h-12 w-full flex-col items-center gap-0.5 rounded-lg pt-1"
                     style={{ background: d === selDay ? 'color-mix(in srgb, var(--dida-accent) 18%, transparent)' : 'transparent' }}
                   >
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full text-[14px]" style={{ background: d === selDay ? 'var(--dida-accent)' : 'transparent', color: d === selDay ? '#fff' : d === today.getDate() ? 'var(--dida-accent)' : 'var(--dida-text)' }}>{d}</span>
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full text-[14px]" style={{ background: d === selDay ? 'var(--dida-accent)' : 'transparent', color: d === selDay ? '#fff' : d === today.getUTCDate() ? 'var(--dida-accent)' : 'var(--dida-text)' }}>{d}</span>
                     <span className="flex w-full flex-col gap-0.5 px-1">
                       {dayBars(d).map((b) => <span key={b.id} className="h-1 w-full rounded-sm" style={{ background: b.color }} />)}
                     </span>
@@ -178,7 +181,7 @@ const CalendarPage: React.FC = () => {
               if (!ref) return <div key={i} />;
               const inMonth = ref.y === year && ref.m === month;
               const selected = inMonth && ref.d === selDay;
-              const isToday = ref.y === today.getFullYear() && ref.m === today.getMonth() && ref.d === today.getDate();
+              const isToday = ref.y === today.getUTCFullYear() && ref.m === today.getUTCMonth() && ref.d === today.getUTCDate();
               const colTasks = tasksOn(ref.y, ref.m, ref.d);
               return (
                 <div
@@ -242,7 +245,7 @@ const CalendarPage: React.FC = () => {
             </button>
             <div className="text-center">
               <div className="text-[13px] text-[#8E8E93]">{weekdayLabel}</div>
-              <div className="text-[28px] font-bold leading-tight">{selDay === today.getDate() ? t('common.today') : dayHeroDate}</div>
+              <div className="text-[28px] font-bold leading-tight">{selDay === today.getUTCDate() ? t('common.today') : dayHeroDate}</div>
             </div>
             <button
               {...action('calendar.day.select.item', () => shiftDay(1), { params: { day: String(Math.min(daysInMonth, selDay + 1)) } })}

@@ -3422,7 +3422,7 @@ export const NAVIGATION_DECLARATION = {
       to: "/pay-success",
       search: {},
       searchParams: {},
-      mode: "push",
+      mode: "replace",
       params: {},
       label: "确认协议并开通→模拟成功",
       ui: {

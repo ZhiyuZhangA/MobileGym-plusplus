@@ -5,6 +5,8 @@
     "avatar": "",
     "paymentPassword": "123456"
   },
+  "huabei": 3000,
+  "yuebao": 100023.46,
   "balance": {
     "total": 100023.46,
     "dailyIncome": 9.99

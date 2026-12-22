@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
@@ -6,10 +6,12 @@ import { useStrings } from '../hooks/useStrings';
 import { TopBar, Img, Price, BottomSheet, Stepper, usePanel, useToast, ShopBadge } from '../components/ui';
 import { IcTabCart, IcShare, IcShop, IcService, IcHeart } from '../res/icons';
 import { formatMoney, fmt } from '../utils/format';
-import { sharePlainText } from '@/os/shareBridge';
+import { SharePanel } from '../components/SharePanel';
 import type { TaobaoStringKey } from '../res/strings';
 import { commitDraft, useDraftField } from '../working';
 import { usePageState } from '@/os/hooks/usePageState';
+import { useActivityContext } from '@/os/ActivityContext';
+import { isRestoringPage } from '@/os/backendPage';
 
 export default function ItemDetailPage() {
   const { itemId = '' } = useParams();
@@ -34,7 +36,8 @@ export default function ItemDetailPage() {
   const [selected, setSelected] = useDraftField<Record<string, string>>(['items', itemId], 'selected', {});
   const [qty, setQty] = useDraftField(['items', itemId], 'qty', 1);
   const [reviewTag, setReviewTag] = usePageState<string>('reviewTag', s.reviewTagAll);
-  const [galleryIdx, setGalleryIdx] = useState(0);
+  const [galleryIdx, setGalleryIdx] = usePageState('galleryIdx', 0);
+  const { activityId } = useActivityContext();
   const [toast, showToast] = useToast();
 
   // The detail page stays mounted when the SKU panel closes.
@@ -48,7 +51,7 @@ export default function ItemDetailPage() {
   }, [panel, setQty, setSelected]);
 
   useEffect(() => {
-    if (itemId) recordFootprint(itemId);
+    if (itemId && !isRestoringPage(activityId)) recordFootprint(itemId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemId]);
 
@@ -94,15 +97,7 @@ export default function ItemDetailPage() {
         rightContent={
           <div className="flex items-center">
             <button
-              {...bindTap({ kind: 'action', id: 'detail.share.wechat' }, {
-                onTrigger: () => {
-                  const launched = sharePlainText(
-                    `【淘宝】${item.title} ¥${item.price}`,
-                    { onResult: (r) => { if (r.resultCode === 'OK') showToast('分享成功'); } },
-                  );
-                  if (!launched) showToast(s.cartShareDemoToast);
-                },
-              })}
+              {...bindTap({ kind: 'action', id: 'detail.share.open' }, { onTrigger: () => openPanel('share') })}
               aria-label={s.moreShare}
               className="bg-transparent border-none cursor-pointer w-8 h-10 flex items-center justify-center"
             >
@@ -248,6 +243,11 @@ export default function ItemDetailPage() {
           {s.buyNow}
         </button>
       </div>
+
+      {panel === 'share' && <SharePanel close={() => back()} toast={showToast} entries={[{
+        itemId: item.id, title: item.title,
+        image: item.gallery?.[galleryIdx] ?? item.image, link: 'tb://item/' + encodeURIComponent(item.id),
+      }]} />}
 
       {/* SKU 面板 */}
       {panel === 'sku' && (

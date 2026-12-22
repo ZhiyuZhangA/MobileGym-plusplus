@@ -19,14 +19,12 @@ import * as TimeService from '@/os/TimeService';
 import { getSystemSymbolUrl, IcSymbolImport, IcSymbolMonths, IcSymbolTheme, IcSymbolTune } from '../res/icons';
 import { useSearchParams } from 'react-router-dom';
 import { parseCalendarDate } from '../domain/eventQueries';
+import { midnight, timeText } from '../clock';
+import { usePageState } from '@/os/hooks/usePageState';
 
 const WEEK_LABELS_MON = ['一', '二', '三', '四', '五', '六', '日'];
 const WEEK_LABELS_SUN = ['日', '一', '二', '三', '四', '五', '六'];
 
-const formatHHmm = (ts: number) => {
-    const d = TimeService.fromTimestamp(ts);
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
 
 const CalendarHomePage: React.FC = () => {
     const { go } = useCalendarGestures();
@@ -35,26 +33,29 @@ const CalendarHomePage: React.FC = () => {
     const settings = useCalendarStore(s => s.settings);
     const calendarEvents = useCalendarStore(s => s.events);
     const s = useAppStrings(strings, stringsEn);
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
-    const [activeView, setActiveView] = React.useState<CalendarViewType>('month');
-    const [menuOpen, setMenuOpen] = React.useState(false);
+    const activeView = useCalendarStore(s => s.activeView);
+    const setActiveView = useCalendarStore(s => s.setActiveView);
+    const [menuOpen, setMenuOpen] = usePageState('menuOpen', false);
     const [toast, setToast] = React.useState<{ visible: boolean; message: string }>({ visible: false, message: '' });
 
     const routeDate = searchParams.get('date');
     const routeView = searchParams.get('view');
 
     React.useEffect(() => {
-        if (!routeDate) return;
-        const date = parseCalendarDate(routeDate);
-        if (date && date.getTime() !== selectedDate.getTime()) setSelectedDate(date);
-    }, [routeDate, selectedDate, setSelectedDate]);
-
-    React.useEffect(() => {
+        if (!routeDate && !routeView) return;
+        const date = routeDate && parseCalendarDate(routeDate);
+        if (date) setSelectedDate(date);
         if (routeView === 'year' || routeView === 'month' || routeView === 'week' || routeView === 'day') {
             setActiveView(routeView);
         }
-    }, [routeView]);
+        // Apply a deep link once. Later Back and restore must respect the user's selection.
+        const rest = new URLSearchParams(searchParams);
+        rest.delete('date');
+        rest.delete('view');
+        setSearchParams(rest, { replace: true });
+    }, [routeDate, routeView, searchParams, setSearchParams, setSelectedDate, setActiveView]);
 
     const showToast = (message: string) => {
         setToast({ visible: true, message });
@@ -75,9 +76,8 @@ const CalendarHomePage: React.FC = () => {
     const lunarCell = getLunarInfo(selectedDate);
 
     const dayEvents = React.useMemo(() => {
-        const dayStart = TimeService.fromTimestamp(selectedDate.getTime()); dayStart.setHours(0, 0, 0, 0);
-        const dayStartTs = dayStart.getTime();
-        const dayEndTs = dayStartTs + 24 * 60 * 60 * 1000;
+        const dayStartTs = midnight(selectedDate);
+        const dayEndTs = midnight(selectedDate, 1);
         return calendarEvents
             .filter(e => e.startTs < dayEndTs && e.endTs > dayStartTs)
             .sort((a, b) => a.startTs - b.startTs);
@@ -100,7 +100,7 @@ const CalendarHomePage: React.FC = () => {
             items.push({
                 id: e.id,
                 title: e.title,
-                subtitle: e.allDay ? s.label_all_day_value : formatHHmm(e.startTs),
+                subtitle: e.allDay ? s.label_all_day_value : timeText(e.startTs),
                 onClick: () => go('event.open', { eventId: e.id }),
             });
         }

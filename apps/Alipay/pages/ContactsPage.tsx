@@ -2,6 +2,7 @@ import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import React from 'react';
 import { IcSearch, IcNavBack, IcUserAdd, IcContacts, IcMessageSquare, IcWallet, IcLocation, IcTag, IcHeadphone } from '../res/icons';
 import { useAlipayStore } from '../state';
+import { usePageState } from '@/os/hooks/usePageState';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
 import { sortContactsByName } from '../utils/transferContacts';
 import { maskPhone } from '../utils/maskPhone';
@@ -11,7 +12,7 @@ export const ContactsPage: React.FC = () => {
   const contacts = useAlipayStore(s => s.contacts);
   const { bindTap, bindBack } = useAlipayGestures();
 
-  const [query, setQuery] = React.useState('');
+  const [query, setQuery] = usePageState('query', '');
 
   const filteredContacts = React.useMemo(() => {
     if (!query) return contacts;

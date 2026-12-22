@@ -1,4 +1,4 @@
-import { getTracker } from './memoryHistoryTracker';
+import { getTracker, type HistoryTracker } from './memoryHistoryTracker';
 
 /**
  * 按候选顺序在历史栈里查找第一个匹配的 pathname，并 popTo 到它。
@@ -52,8 +52,31 @@ export function memoryHistoryPopTo(
   const tracker = getTracker(mem as object);
   if (!tracker) return;
 
-  const delta = tracker.findPopToDelta(popTo, options?.inclusive ?? false);
-  if (delta <= 0) return;
+  rewind(mem, tracker, tracker.findPopToDelta(popTo, options?.inclusive ?? false));
+}
+
+/** Before replacing a completed flow with its result, remove only its contiguous
+ * intermediate entries. The first unrelated entry remains the Back destination. */
+export function popCompletedSteps(
+  navigator: unknown,
+  belongs: (pathname: string, search: URLSearchParams) => boolean,
+): void {
+  const mem = navigator as { go?: (delta: number) => void } | null;
+  if (!mem || typeof mem.go !== 'function') return;
+  const tracker = getTracker(mem);
+  if (!tracker) return;
+
+  let first = tracker.index;
+  while (first > 0) {
+    const previous = tracker.stack[first - 1];
+    if (!previous?.pathname || !belongs(previous.pathname, new URLSearchParams(previous.search))) break;
+    first--;
+  }
+  rewind(mem, tracker, tracker.index - first);
+}
+
+function rewind(mem: { go?: (delta: number) => void }, tracker: HistoryTracker, delta: number) {
+  if (delta <= 0 || !mem.go) return;
 
   mem.go(-delta);
   // Keep the shadow tracker in sync immediately — the React-level sync

@@ -364,6 +364,8 @@ export const strings = {
   note: '备注',
   accurate_info_easy_reconciliation: '信息准确，对账无忧',
   notify: '通知TA',
+  transfer_notified: '已通知',
+  transfer_notice: '已向你转账 ¥{amount}，请查收。',
   n_2000g_baba_farm_fertilizer: '2000g 芭芭农场肥料',
   baba_farm: '芭芭农场',
   limited_double: '限时翻倍',

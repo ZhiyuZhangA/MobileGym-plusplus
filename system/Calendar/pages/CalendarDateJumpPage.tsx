@@ -1,3 +1,4 @@
+import { calendarDrafts } from '../backend';
 import React from 'react';
 import { MaskIcon } from '../components/MaskIcon';
 import { useCalendarStore, selectSelectedDate } from '../state';
@@ -5,7 +6,7 @@ import { strings } from '../res/strings';
 import { stringsEn } from '../res/strings.en';
 import { useAppStrings } from '@/os/useAppStrings';
 import { useCalendarGestures } from '../hooks/useCalendarGestures';
-import * as TimeService from '@/os/TimeService';
+import { parseCalendarDate } from '../domain/eventQueries';
 const calIcon = (name: string) => name ? `/@app-assets/Calendar/icons/${name}.svg` : '';
 
 const toYmd = (d: Date) => {
@@ -14,17 +15,17 @@ const toYmd = (d: Date) => {
 };
 
 export const CalendarDateJumpPage: React.FC = () => {
-  const { go, bindBack } = useCalendarGestures();
+  const { back, bindBack } = useCalendarGestures();
   const selectedDate = useCalendarStore(selectSelectedDate);
   const setSelectedDate = useCalendarStore(s => s.setSelectedDate);
   const s = useAppStrings(strings, stringsEn);
-  const [ymd, setYmd] = React.useState(() => toYmd(selectedDate));
+  const [ymd, setYmd] = calendarDrafts.useDraftField(['jump'], 'ymd', toYmd(selectedDate));
 
   const apply = () => {
-    const next = TimeService.fromTimestamp(TimeService.parseToTimestamp(`${ymd}T00:00:00`));
-    if (Number.isNaN(next.getTime())) return;
-    setSelectedDate(next);
-    go('home.open');
+    const next = parseCalendarDate(ymd);
+    if (!next) return;
+    calendarDrafts.commitDraft(['jump'], () => setSelectedDate(next));
+    back();
   };
 
   return (
@@ -43,7 +44,7 @@ export const CalendarDateJumpPage: React.FC = () => {
         <div className="text-[13px] text-app-text-muted dark:text-gray-400 mb-2">{s.calculate_select_date}</div>
         <div className="bg-app-bg dark:bg-[#1c1c1e] rounded-2xl px-4 py-3">
           <input
-            type="date"
+            data-action="ymd" type="date"
             value={ymd}
             onChange={(e) => setYmd(e.target.value)}
             className="w-full bg-transparent outline-none text-[16px] text-app-text dark:text-gray-100"

@@ -1,5 +1,6 @@
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { usePageState } from '@/os/hooks/usePageState';
 import { useSearchParams } from 'react-router-dom';
 import { IcNavBack, IcHeadphone, IcContact, IcExpand, IcUser } from '../res/icons';
 import { useAlipayStore } from '../state';
@@ -15,7 +16,7 @@ export const TransferToAlipayPage: React.FC = () => {
   const setTransferDraft = useAlipayStore(s => s.setTransferDraft);
   const { bindTap, bindBack } = useAlipayGestures();
   const s = useAlipayStrings();
-  const [inputValue, setInputValue] = useState('');
+  const [inputValue, setInputValue] = usePageState('query', '');
   const inputRef = useRef<HTMLInputElement>(null);
   const isContactModalOpen = modal === 'contacts';
   const isErrorModalOpen = modal === 'accountNotFound';
@@ -25,8 +26,9 @@ export const TransferToAlipayPage: React.FC = () => {
   );
   const visibleRecentContacts = recentTransferContacts.length > 0 ? recentTransferContacts : contacts;
 
-  const matchedContact = contacts.find(
+  const matches = contacts.filter(
     contact => {
+      if (!inputValue) return false;
       if (contact.phone === inputValue || contact.account === inputValue) return true;
       const displayName = contact.name.replace(/\([^)]*\)/g, '').trim();
       const innerName = contact.name.match(/\(([^)]+)\)/)?.[1]?.trim();
@@ -39,6 +41,7 @@ export const TransferToAlipayPage: React.FC = () => {
       );
     },
   );
+  const matchedContact = matches.length === 1 ? matches[0] : undefined;
   const confirmTapProps =
     matchedContact && inputValue
       ? bindTap<HTMLButtonElement>('transfer.amount.open', {
@@ -104,11 +107,22 @@ export const TransferToAlipayPage: React.FC = () => {
             </button>
         </div>
 
-        <button 
- className={`w-full py-3 rounded-full text-white font-medium text-lg mb-4 ${inputValue ? 'bg-app-primary' : 'bg-app-primary/50 cursor-not-allowed'}`}
+        {matches.length > 1 && <div className="mb-4">
+          <p className="py-2 text-sm text-gray-500">找到多个联系人，请核对账号后选择</p>
+          {matches.map(contact => <button key={contact.id}
+            className="flex w-full justify-between border-b py-3 text-left"
+            {...bindTap<HTMLButtonElement>('transfer.amount.open', {
+              params: { contactId: String(contact.id) },
+              beforeTrigger: () => setTransferDraft({ contact, inputValue }),
+            })}>
+            <span>{contact.name}</span><span className="text-app-primary">{contact.account || maskPhone(contact.phone)}</span>
+          </button>)}
+        </div>}
+        <button
+ className={`w-full py-3 rounded-full text-white font-medium text-lg mb-4 ${inputValue && matches.length <= 1 ? 'bg-app-primary' : 'bg-app-primary/50 cursor-not-allowed'}`}
  style={{ transition: 'color var(--app-duration-short) var(--app-easing-standard), background-color var(--app-duration-short) var(--app-easing-standard)' }}
-            disabled={!inputValue}
-            {...(inputValue ? confirmTapProps : {})}
+            disabled={!inputValue || matches.length > 1}
+            {...(inputValue && matches.length <= 1 ? confirmTapProps : {})}
         >
             {s.confirm}
         </button>

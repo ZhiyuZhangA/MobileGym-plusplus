@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import { usePageState } from '@/os/hooks/usePageState';
+import { civilDate } from '../dates';
+import React from 'react';
 import * as TimeService from '../../../os/TimeService';
 import { useDidaStore } from '../state';
 import { useDidaGestures } from '../hooks/useDidaGestures';
@@ -15,17 +17,17 @@ const FocusStatsPage: React.FC = () => {
   const { isDark } = useDidaTheme();
   const records = useDidaStore((s) => s.records);
   const stats = useDidaStore((s) => s.stats);
-  const [period, setPeriod] = useState<(typeof PERIODS)[number]>('Day');
+  const [period, setPeriod] = usePageState<(typeof PERIODS)[number]>('period', 'Day');
 
-  const now = TimeService.getDate();
+  const now = civilDate();
   const isToday = (ts: number) => {
-    const d = TimeService.fromTimestamp(ts);
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    const d = civilDate(ts);
+    return d.getUTCFullYear() === now.getUTCFullYear() && d.getUTCMonth() === now.getUTCMonth() && d.getUTCDate() === now.getUTCDate();
   };
   const inWeek = (ts: number) => TimeService.now() - ts <= 7 * 86400000;
   const inMonth = (ts: number) => {
-    const d = TimeService.fromTimestamp(ts);
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    const d = civilDate(ts);
+    return d.getUTCFullYear() === now.getUTCFullYear() && d.getUTCMonth() === now.getUTCMonth();
   };
   const filter = (ts: number) =>
     period === 'Day' ? isToday(ts) : period === 'Week' ? inWeek(ts) : period === 'Month' ? inMonth(ts) : true;
@@ -49,11 +51,11 @@ const FocusStatsPage: React.FC = () => {
   // 近 7 天柱状:每天专注分钟
   const weekBars = Array.from({ length: 7 }, (_, i) => {
     const dayTs = TimeService.now() - (6 - i) * 86400000;
-    const d = TimeService.fromTimestamp(dayTs);
+    const d = civilDate(dayTs);
     const min = records
-      .filter((r) => { const rd = TimeService.fromTimestamp(r.startTs); return rd.getFullYear() === d.getFullYear() && rd.getMonth() === d.getMonth() && rd.getDate() === d.getDate(); })
+      .filter((r) => { const rd = civilDate(r.startTs); return rd.getUTCFullYear() === d.getUTCFullYear() && rd.getUTCMonth() === d.getUTCMonth() && rd.getUTCDate() === d.getUTCDate(); })
       .reduce((a, r) => a + r.durationMin, 0);
-    return { label: ['S', 'M', 'T', 'W', 'T', 'F', 'S'][d.getDay()], min };
+    return { label: ['S', 'M', 'T', 'W', 'T', 'F', 'S'][d.getUTCDay()], min };
   });
   const maxBar = Math.max(1, ...weekBars.map((b) => b.min));
 
@@ -143,11 +145,11 @@ const FocusStatsPage: React.FC = () => {
           <div className="mb-2 text-[15px] font-medium">{t('focus.record')} · {period} ({periodMin} min)</div>
           {periodRecords.length === 0 && <div className="py-4 text-center text-[13px] text-[#8E8E93]">{t('focus.noData')}</div>}
           {periodRecords.map((r) => {
-            const d = TimeService.fromTimestamp(r.startTs);
+            const d = civilDate(r.startTs);
             return (
               <div key={r.id} className="flex items-center justify-between py-2">
                 <span className="text-[14px] text-white">{r.taskName}</span>
-                <span className="text-[13px] text-[#8E8E93]">{MONTHS[d.getMonth()]} {d.getDate()} · {r.durationMin}m</span>
+                <span className="text-[13px] text-[#8E8E93]">{MONTHS[d.getUTCMonth()]} {d.getUTCDate()} · {r.durationMin}m</span>
               </div>
             );
           })}

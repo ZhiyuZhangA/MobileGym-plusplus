@@ -1,66 +1,39 @@
 import * as TimeService from '../../../os/TimeService';
 import { getRedBookLocale } from '../locale';
 
+const pad = (n: number) => String(n).padStart(2, '0');
+
+function localTime(timestamp: number, now: number) {
+  const date = TimeService.calendarParts(timestamp);
+  return {
+    days: TimeService.calendarParts(now).dayNumber - date.dayNumber,
+    date: `${date.year}-${pad(date.month)}-${pad(date.day)}`,
+    time: `${pad(date.hour)}:${pad(date.minute)}`,
+  };
+}
+
 export const formatPostTime = (timestamp: number): string => {
-  const isEnglish = getRedBookLocale() === 'en';
-  const date = TimeService.fromTimestamp(timestamp);
-  const now = TimeService.getDate();
-  
-  // Reset time part for accurate date comparison
-  const today = TimeService.fromLocalParts(now.getFullYear(), now.getMonth(), now.getDate());
-  const yesterday = TimeService.fromTimestamp(today.getTime());
-  yesterday.setDate(yesterday.getDate() - 1);
-  const targetDate = TimeService.fromLocalParts(date.getFullYear(), date.getMonth(), date.getDate());
-
-  const timeStr = `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
-
-  if (targetDate.getTime() === today.getTime()) {
-    return isEnglish ? `Today ${timeStr}` : `今天 ${timeStr}`;
-  } else if (targetDate.getTime() === yesterday.getTime()) {
-    return isEnglish ? `Yesterday ${timeStr}` : `昨天 ${timeStr}`;
-  } else {
-    // User requested "年月日+时间"
-    return `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${date.getDate().toString().padStart(2, '0')} ${timeStr}`;
-  }
+  const en = getRedBookLocale() === 'en';
+  const { days, date, time } = localTime(timestamp, TimeService.now());
+  if (days === 0) return en ? `Today ${time}` : `今天 ${time}`;
+  if (days === 1) return en ? `Yesterday ${time}` : `昨天 ${time}`;
+  return `${date} ${time}`;
 };
 
 export const formatCommentTime = (timestamp: number): string => {
-  const isEnglish = getRedBookLocale() === 'en';
-  const date = TimeService.fromTimestamp(timestamp);
-  const now = TimeService.getDate();
-  const diff = now.getTime() - timestamp;
-  
-  // < 1 hour
+  const en = getRedBookLocale() === 'en';
+  const now = TimeService.now();
+  const diff = now - timestamp;
   if (diff < 3600000) {
-    const minutes = Math.floor(diff / 60000);
-    const safeMinutes = minutes <= 0 ? 1 : minutes;
-    return isEnglish ? `${safeMinutes} min ago` : `${safeMinutes}分钟前`;
+    const minutes = Math.max(1, Math.floor(diff / 60000));
+    return en ? `${minutes} min ago` : `${minutes}分钟前`;
   }
-  
-  const today = TimeService.fromLocalParts(now.getFullYear(), now.getMonth(), now.getDate());
-  const targetDate = TimeService.fromLocalParts(date.getFullYear(), date.getMonth(), date.getDate());
-  
-  // If it's today (but >= 1 hour ago)
-  if (targetDate.getTime() === today.getTime()) {
-      const hours = Math.floor(diff / 3600000);
-      return isEnglish ? `${hours} h ago` : `${hours}小时前`;
+  const { days, date, time } = localTime(timestamp, now);
+  if (days === 0) {
+    const hours = Math.floor(diff / 3600000);
+    return en ? `${hours} h ago` : `${hours}小时前`;
   }
-
-  // Check if it's yesterday
-  const yesterday = TimeService.fromTimestamp(today.getTime());
-  yesterday.setDate(yesterday.getDate() - 1);
-  
-  if (targetDate.getTime() === yesterday.getTime()) {
-      const timeStr = `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
-      return isEnglish ? `Yesterday ${timeStr}` : `昨天 ${timeStr}`;
-  }
-  
-  // Older
-  const daysDiff = Math.floor((today.getTime() - targetDate.getTime()) / (1000 * 60 * 60 * 24));
-  
-  if (daysDiff > 7) {
-      return `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${date.getDate().toString().padStart(2, '0')}`;
-  }
-  
-  return isEnglish ? `${daysDiff} d ago` : `${daysDiff}天前`;
+  if (days === 1) return en ? `Yesterday ${time}` : `昨天 ${time}`;
+  if (days > 7) return date;
+  return en ? `${days} d ago` : `${days}天前`;
 };

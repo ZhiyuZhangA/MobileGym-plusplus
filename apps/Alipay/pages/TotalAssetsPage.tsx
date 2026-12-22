@@ -11,15 +11,15 @@ function ChevRight({ className }: { className?: string }) {
   return <IcNavForward size={11} className={className ?? 'opacity-55'} strokeWidth={2.2} />;
 }
 
-/** 总资产：与理财页同源；理财资产中「余额」= 总资产，「余额宝」固定 0.00 */
+/** 理财资产与实际模拟钱包同步。 */
 export const TotalAssetsPage: React.FC = () => {
   const balance = useAlipayStore(s => s.balance);
   const { bindBack, bindTap } = useAlipayGestures();
   const s = useAlipayStrings();
   const [visible, setVisible] = React.useState(true);
-  const total = balance.total;
+  const yuebaoDisplay = useAlipayStore(s => s.yuebao);
+  const total = balance.total + yuebaoDisplay;
   const yesterday = balance.dailyIncome;
-  const yuebaoDisplay = 0;
   const zeroCol = { main: 0, sub: 0 };
 
   return (
@@ -199,7 +199,7 @@ export const TotalAssetsPage: React.FC = () => {
             <div className="min-w-0 flex-1 px-4 py-3.5">
               <div className="text-[14px] text-gray-500">{s.balance}</div>
               <div className="mt-1.5 max-w-full font-medium tabular-nums leading-tight text-gray-900 text-[18px]">
-                {fmt(total, visible)}
+                {fmt(balance.total, visible)}
               </div>
             </div>
             <div className="min-w-0 flex-1 px-4 py-3.5">

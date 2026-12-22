@@ -1,5 +1,5 @@
 import React from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useLocale } from '@/apps/Alipay/locale';
 import * as TimeService from '../../../os/TimeService';
 import { DefaultAvatar } from '../components/DefaultAvatar';
@@ -188,6 +188,10 @@ export const BillDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const record = useAlipayStore(state => state.transferRecords.find(item => item.id === id));
   const updateTransferRecord = useAlipayStore(state => state.updateTransferRecord);
+  const navigate = useNavigate();
+  const person = useAlipayStore(state => state.contacts.find(c => record?.recipientId
+    ? String(c.id) === record.recipientId
+    : !!record?.targetAccount && (c.account === record.targetAccount || c.phone === record.targetAccount)));
   const { bindBack } = useAlipayGestures();
   const [noteValue, setNoteValue] = React.useState(record?.note ?? '');
 
@@ -221,6 +225,12 @@ export const BillDetailPage: React.FC = () => {
       <div className="flex-1 overflow-y-auto no-scrollbar px-3 pb-6">
         <div className="space-y-3">
           <SummaryCard record={record} isEnglish={isEnglish} />
+          {record.kind === 'transfer' && person && (
+            <button className="flex w-full items-center justify-between rounded-xl bg-white p-4 text-app-primary"
+              onClick={() => navigate('/chat?type=person&id=' + encodeURIComponent('conv_p_' + person.id))}>
+              <span>联系对方 · {person.name}</span><IcNavForward size={16} />
+            </button>
+          )}
 
           <div className="rounded-[24px] bg-white px-5 py-4 shadow-sm">
             <div className="flex items-center justify-between py-2">

@@ -480,7 +480,8 @@ const StatusBar = () => {
     };
     updateTime();
     const t = setInterval(updateTime, 1000);
-    return () => clearInterval(t);
+    const unsubscribe = TimeService.subscribeClock(updateTime);
+    return () => { clearInterval(t); unsubscribe(); };
   }, []);
 
   useEffect(() => {

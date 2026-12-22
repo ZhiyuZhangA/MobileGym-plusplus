@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import * as TimeService from '../../../os/TimeService';
+import { usePageState } from '@/os/hooks/usePageState';
+import React, { useEffect, useState } from 'react';
+import { elapsedSeconds } from '../state';
 import { useDidaStore } from '../state';
 import { useDidaGestures } from '../hooks/useDidaGestures';
 import { useDidaTheme } from '../hooks/useDidaTheme';
@@ -16,19 +17,12 @@ const FocusPage: React.FC = () => {
   const pauseFocus = useDidaStore((s) => s.pauseFocus);
   const resumeFocus = useDidaStore((s) => s.resumeFocus);
   const stopFocus = useDidaStore((s) => s.stopFocus);
-  const [mode, setMode] = useState<'pomo' | 'stopwatch'>('pomo');
-  const modeRef = useRef<'pomo' | 'stopwatch'>('pomo');
-  // 主页显示模式=本地选择;开始新会话时把本地模式同步到会话模式(收起回来默认落会话模式),
-  // 但切换器仍可点——用户可切到另一种(见下)。effect 只依赖会话 type,不受暂停/继续影响。
-  const activeType = activeFocus?.type;
-  useEffect(() => {
-    if (activeType) { setMode(activeType); modeRef.current = activeType; }
-  }, [activeType]);
+  const [mode, setMode] = usePageState<'pomo' | 'stopwatch'>('mode', activeFocus?.type ?? 'pomo');
   const displayMode = mode;
   // 显示的模式正是运行中会话的模式 → 展示实时计时+小条;否则展示该模式待开始态+开始按钮
   const showRunningUI = !!activeFocus && displayMode === activeFocus.type;
 
-  // 有运行中会话时,底部小条跟真实时钟刷新
+  // 有运行中会话时,底部小条跟手机时钟刷新
   const [, force] = useState(0);
   useEffect(() => {
     if (!activeFocus) return;
@@ -38,9 +32,7 @@ const FocusPage: React.FC = () => {
 
   const runningLabel = (() => {
     if (!activeFocus) return '';
-    const elapsedSec = activeFocus.paused
-      ? activeFocus.accumSec
-      : activeFocus.accumSec + (TimeService.realNow() - activeFocus.startedRealTs) / 1000;
+    const elapsedSec = elapsedSeconds(activeFocus);
     const total = pomoMinutes * 60;
     const shown = activeFocus.type === 'pomo' ? Math.max(0, Math.round(total - elapsedSec)) : Math.round(elapsedSec);
     return `${String(Math.floor(shown / 60)).padStart(2, '0')}:${String(shown % 60).padStart(2, '0')}`;
@@ -59,7 +51,7 @@ const FocusPage: React.FC = () => {
           {(['pomo', 'stopwatch'] as const).map((m) => (
             <button
               key={m}
-              {...action('focus.mode.select.item', () => { modeRef.current = m; setMode(m); })}
+              {...action('focus.mode.select.item', () => { setMode(m); })}
               className="rounded-full px-5 py-1.5 text-[14px]"
               style={{ background: displayMode === m ? 'var(--dida-accent)' : 'transparent', color: displayMode === m ? '#fff' : '#8E8E93' }}
             >
@@ -92,7 +84,7 @@ const FocusPage: React.FC = () => {
             </button>
           </div>
         ) : (
-          <button {...bindTap('focus.start', { params: { mode }, onTrigger: () => { if (activeFocus) stopFocus(); startFocus(modeRef.current, null); go('focus.start', { mode: modeRef.current }); } })} className="flex w-full items-center justify-center gap-2 rounded-full py-4 text-[17px] font-medium text-white" style={{ background: 'var(--dida-accent)' }}>
+          <button {...bindTap('focus.start', { params: { mode }, onTrigger: () => { if (activeFocus) stopFocus(); startFocus(mode, null); go('focus.start', { mode }); } })} className="flex w-full items-center justify-center gap-2 rounded-full py-4 text-[17px] font-medium text-white" style={{ background: 'var(--dida-accent)' }}>
             <IcPlay size={20} color="#fff" /> {t('focus.start')}
           </button>
         )}

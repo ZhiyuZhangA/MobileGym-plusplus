@@ -9,7 +9,7 @@ import type {
   TransitionDeclaration,
   ValueRef,
 } from './navigation.types';
-import { memoryHistoryPopTo, memoryHistoryPopToFirstMatch } from '../../os/utils/memoryHistoryPopTo';
+import { memoryHistoryPopTo, memoryHistoryPopToFirstMatch, popCompletedSteps } from '../../os/utils/memoryHistoryPopTo';
 
 export function useAppNavigate() {
   const navigate = useNavigate();
@@ -61,6 +61,10 @@ export function useAppNavigate() {
       } else {
         memoryHistoryPopTo(navigator, options.popTo as string, { inclusive: options.popToInclusive });
       }
+    } else if (id === 'cashier.confirm-submit') {
+      popCompletedSteps(navigator, (path, query) =>
+        path === '/order/confirm' || path === '/show/order/confirm' ||
+        (path.startsWith('/seat/') && query.get('agree') === 'open'));
     }
     const mode = options?.mode ?? t.mode;
     const navOptions: { replace?: boolean; state?: unknown } = {};

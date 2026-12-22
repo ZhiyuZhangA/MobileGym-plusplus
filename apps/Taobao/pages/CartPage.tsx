@@ -4,11 +4,11 @@ import { useTaobaoStore } from '../state';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import { Img, Price, BottomSheet, Stepper, SwipeRow, EmptyState, ShopBadge, usePanel, useToast } from '../components/ui';
-import { IcSearch, IcQrCode } from '../res/icons';
+import { IcSearch } from '../res/icons';
 import { formatMoney, fmt } from '../utils/format';
 import type { TbCartItem } from '../types';
 import type { TaobaoStringKey } from '../res/strings';
-import { sharePlainText } from '@/os/shareBridge';
+import { SharePanel } from '../components/SharePanel';
 import { useDraftField } from '../working';
 import { usePageState } from '@/os/hooks/usePageState';
 
@@ -29,7 +29,6 @@ export default function CartPage() {
   const cart = useTaobaoStore((s) => s.cart);
   const items = useTaobaoStore((s) => s.items);
   const shops = useTaobaoStore((s) => s.shops);
-  const user = useTaobaoStore((s) => s.user);
   const priceAlerts = useTaobaoStore((s) => s.priceAlerts);
   const toggleCartSelect = useTaobaoStore((s) => s.toggleCartSelect);
   const toggleCartShopSelect = useTaobaoStore((s) => s.toggleCartShopSelect);
@@ -42,6 +41,7 @@ export default function CartPage() {
 
   const [manageChecked, setManageChecked] = useDraftField<string[]>(['cart'], 'manageChecked', []);
   const [searchOpen, setSearchOpen] = usePageState('searchOpen', false);
+  const [, setTarget] = usePageState<{ id: string; field: string } | null>('cartTarget', null);
   const [cartQuery, setCartQuery] = useDraftField(['cart'], 'cartQuery', '');
 
   const itemOf = (c: TbCartItem) => items.find((i) => i.id === c.itemId);
@@ -206,6 +206,7 @@ export default function CartPage() {
                           binding={bindTap({ kind: 'action', id: 'cart.item.select.toggle' }, {
                             params: { cartItemId: c.id },
                             onTrigger: () => {
+                              setTarget({ id: c.id, field: 'selected' });
                               if (manage) {
                                 setManageChecked((m) =>
                                   m.includes(c.id) ? m.filter((x) => x !== c.id) : [...m, c.id]);
@@ -252,7 +253,7 @@ export default function CartPage() {
                                 </span>
                                 <Stepper
                                   value={c.qty}
-                                  onChange={(d) => changeCartQty(c.id, d)}
+                                  onChange={(d) => { setTarget({ id: c.id, field: 'qty' }); changeCartQty(c.id, d); }}
                                   binding={bindTap({ kind: 'action', id: 'cart.item.qty.change' }, {
                                     params: { cartItemId: c.id }, onTrigger: () => {}, stopPropagation: true,
                                   })}
@@ -275,24 +276,28 @@ export default function CartPage() {
       {/* 底部结算/管理栏 */}
       {cart.length > 0 && (
         <div className="shrink-0 bg-app-surface border-t border-app-border flex items-center px-3 h-13 py-2 gap-2">
-          <Check
-            checked={manage ? manageChecked.length === cart.length : allSelected}
-            binding={bindTap({ kind: 'action', id: 'cart.selectAll.toggle' }, {
-              onTrigger: () => {
-                if (manage) {
-                  setManageChecked((m) => (m.length === cart.length ? [] : cart.map((c) => c.id)));
-                } else {
-                  toggleCartSelectAll();
-                }
-              },
-            })}
-          />
-          <span className="text-[13px]">{s.cartSelectAll}</span>
+          <label className="flex items-center gap-1 cursor-pointer">
+            <Check
+              checked={manage ? manageChecked.length === cart.length : allSelected}
+              binding={bindTap({ kind: 'action', id: 'cart.selectAll.toggle' }, {
+                onTrigger: () => {
+                  if (manage) {
+                    setManageChecked((m) => (m.length === cart.length ? [] : cart.map((c) => c.id)));
+                  } else {
+                    toggleCartSelectAll();
+                  }
+                },
+              })}
+            />
+            <span className="text-[13px]">{s.cartSelectAll}</span>
+          </label>
           <span className="flex-1" />
           {manage ? (
             <>
               <button
-                {...bindTap({ kind: 'action', id: 'cart.share.open' }, { onTrigger: () => openPanel('share') })}
+                {...bindTap({ kind: 'action', id: 'cart.share.open' }, {
+                  onTrigger: () => manageTargets.length ? openPanel('share') : showToast('请选择要分享的商品'),
+                })}
                 className="text-[13px] rounded-full border border-[#DDDDDD] bg-app-surface px-3 py-1.5 cursor-pointer"
               >
                 {s.cartShare}
@@ -340,66 +345,16 @@ export default function CartPage() {
         </div>
       )}
 
-      {/* 分享弹层 */}
-      {panel === 'share' && (
-        <BottomSheet
-          onClose={() => back()}
-          title=""
-          closeBinding={bindTap({ kind: 'action', id: 'cart.share.close' }, { onTrigger: () => back() })}
-        >
-          <div className="px-4 pb-2">
-            <div className="bg-[#FFF7EC] rounded-xl p-3">
-              <div className="text-[14px] font-semibold">{fmt(s.cartShareTitleFmt, { nick: user.nick })}</div>
-              <div className="text-[12px] text-app-text-muted">{fmt(s.cartShareCountFmt, { count: manageTargets.length || 1 })}</div>
-            </div>
-            <div className="flex justify-around mt-4">
-              {(['cartShareCopyLink', 'cartShareSavePoster', 'cartShareScan', 'cartShareWechat', 'cartShareQQ'] as TaobaoStringKey[]).map((k) => (
-                <button
-                  key={k}
-                  onClick={() => {
-                    if (k === 'cartShareWechat') {
-                      const source = (manage ? cart.filter((c) => manageChecked.includes(c.id)) : validSelected);
-                      const pool = source.length ? source : cart;
-                      const titles = pool
-                        .map((c) => items.find((it) => it.id === c.itemId)?.title)
-                        .filter(Boolean)
-                        .slice(0, 3) as string[];
-                      const text = titles.length
-                        ? `【淘宝购物车】${titles.join('、')}${pool.length > 3 ? '…' : ''}`
-                        : '【淘宝】看看我的购物车';
-                      const launched = sharePlainText(text, { onResult: (r) => { if (r.resultCode === 'OK') showToast('分享成功'); } });
-                      if (launched) {
-                        back();
-                        return;
-                      }
-                    }
-                    if (k === 'cartShareCopyLink') {
-                      window.__OS__?.clipboard?.copyText?.(
-                        `tb://cart/share?n=${manageTargets.length || cart.length}`,
-                      );
-                      showToast(s.cartShareCopiedToast);
-                      return;
-                    }
-                    showToast(s.cartShareDemoToast);
-                  }}
-                  className="flex flex-col items-center gap-1 bg-transparent border-none cursor-pointer"
-                >
-                  <span className="w-11 h-11 rounded-full bg-[#F5F5F5] flex items-center justify-center text-[16px]">
-                    {k === 'cartShareScan' ? <IcQrCode size={20} /> : s[k][0]}
-                  </span>
-                  <span className="text-[11px] text-app-text-muted">{s[k]}</span>
-                </button>
-              ))}
-            </div>
-            <div className="flex justify-center mt-4 mb-1">
-              <div className="w-28 h-28 bg-[#F5F5F5] rounded-lg flex items-center justify-center">
-                <IcQrCode size={64} className="text-app-text" />
-              </div>
-            </div>
-            <div className="text-center text-[11px] text-app-text-muted">{s.cartShareScanHint}</div>
-          </div>
-        </BottomSheet>
-      )}
+      {panel === 'share' && <SharePanel close={() => back()} toast={showToast}
+        entries={cart.flatMap(row => {
+          if (!manageTargets.includes(row.id)) return [];
+          const item = itemOf(row);
+          return item ? [{
+            itemId: item.id, title: item.title + ' ' + row.skuDesc + ' ×' + row.qty, image: item.image,
+            link: 'tb://item/' + encodeURIComponent(item.id) + '?' + new URLSearchParams({ sku: row.skuDesc, qty: String(row.qty) }),
+          }] : [];
+        })}
+      />}
 
       {/* 价格走势弹层 */}
       {panel === 'price' && priceItem && (

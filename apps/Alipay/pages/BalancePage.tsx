@@ -4,16 +4,18 @@ import { IcNavBack, IcEye, IcEyeOff, IcMore, IcTransfer, IcCard, IcHeart, IcSavi
 import * as TimeService from '../../../os/TimeService';
 import { useAlipayStore } from '../state';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
+import { useNavigate } from 'react-router-dom';
 import { DefaultAvatar } from '../components/DefaultAvatar';
-import { getBillDisplayTitle } from '../utils/bills';
+import { balanceEntries, getBillDisplayTitle } from '../utils/bills';
 export const BalancePage: React.FC = () => {
   const { balance, transferRecords } = useAlipayStore();
   const { bindTap, bindBack, go } = useAlipayGestures();
+  const navigate = useNavigate();
   const s = useAlipayStrings();
   const [showBalance, setShowBalance] = React.useState(true);
   const sorted = React.useMemo(() => {
     const nowTs = TimeService.now();
-    return [...transferRecords]
+    return balanceEntries(transferRecords)
       .filter((r: any) => (r.timestamp || 0) <= nowTs)
       .sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0));
   }, [transferRecords]);
@@ -80,7 +82,7 @@ export const BalancePage: React.FC = () => {
           </div>
 
           <div className="flex space-x-4">
-            <button className="flex-1 bg-app-surface border border-app-border text-gray-800 py-2.5 rounded-lg font-medium text-sm">
+            <button onClick={() => navigate('/funds?operation=withdraw')} className="flex-1 bg-app-surface border border-app-border text-gray-800 py-2.5 rounded-lg font-medium text-sm">
               {s.withdraw}
             </button>
             <button

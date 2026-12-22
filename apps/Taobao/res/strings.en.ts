@@ -660,9 +660,8 @@ export const stringsEn: Partial<Record<keyof typeof strings, string>> = {
   totalLabel: 'Total',
   payAlipay: 'Alipay',
   payInstallment: 'Installments',
-  payHuabeiInstallment: 'Huabei installments',
   payAskFriend: 'Ask a friend to pay',
-  installmentSubsidyText: 'Government subsidy — up to 3 interest-free installments',
+  installmentSubsidyText: '3 / 6 / 12 interest-free payments',
   totalItemsCountFmt: '{count} item(s) total',
   payNowFmt: 'Pay ¥{amount} now',
 

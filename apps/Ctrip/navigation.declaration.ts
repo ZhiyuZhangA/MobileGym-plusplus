@@ -1287,7 +1287,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "cashier.pay", from: "/cashier", to: "/cashier/success",
-      search: {}, searchParams: {}, mode: 'push', params: {},
+      search: {}, searchParams: {}, mode: 'replace', params: {},
       label: "底部「银行卡支付¥X」", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {

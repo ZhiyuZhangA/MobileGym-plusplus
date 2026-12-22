@@ -156,8 +156,9 @@ interface SimApi {
   waitForData(appIds?: string[]): Promise<void>;
   /** 从后端重新读取状态并覆盖前端（需网址带 ?phone=）；不传 appIds 则刷新全部已接入的 App */
   refreshData(appIds?: string[]): Promise<void>;
+  readonly backendUrl: string;
   /** 等手机里的变化全部写到后端；有没写成功的就抛错。harness 在记录每一步之前调用 */
-  backendWritten(): Promise<void>;
+  backendWritten(captureClock?: boolean): Promise<void>;
   getState(): { os: Record<string, unknown>; apps: Record<string, unknown> };
   listAppIds(): string[];
   resolveApp(name: string): string | null;
@@ -175,10 +176,11 @@ interface SimTimeApi {
   setRealTime(): void;
   setSimulatedTime(time: string | number, flowing?: boolean): void;
   setFlowing(flowing: boolean): void;
+  setTimezone(zone: string): void;
   /** Set speed multiplier. 1 = real-time, 100 = 100x faster. */
   setSpeed(speed: number): void;
   getSpeed(): number;
-  getConfig(): { mode: 'real' | 'simulated'; simulatedTime?: string | number; flowing?: boolean; speed: number };
+  getConfig(): { mode: 'real' | 'simulated'; simulatedTime?: string | number; flowing?: boolean; speed: number; timezone?: string };
 }
 
 interface SimLocationApi {

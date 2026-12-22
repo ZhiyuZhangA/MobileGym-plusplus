@@ -200,7 +200,7 @@ addresses = [
      "detail": "东川路800号上海交通大学闵行校区东22宿舍", "tag": "学校", "isDefault": False},
 ]
 ADDR_FULL = lambda a: f"{a['region'].replace(' ', '')}{a['detail']}"
-addr_snap = lambda a: {"name": a["name"], "phone": a["phone"][:3] + "****" + a["phone"][-4:], "full": ADDR_FULL(a)}
+addr_snap = lambda a: {"name": a["name"], "phone": a["phone"], "full": ADDR_FULL(a)}
 
 # ---------------- 购物车 ----------------
 cart = [

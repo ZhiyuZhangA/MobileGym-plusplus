@@ -1756,7 +1756,7 @@ export const NAVIGATION_DECLARATION = {
       to: '/signup/complete',
       search: {},
       searchParams: { selectedArtists: 'string' },
-      mode: 'push',
+      mode: 'replace',
       params: {},
       label: '注册：完成',
       ui: { placement: 'content', icon: 'signup_complete_open', gesture: 'tap' },

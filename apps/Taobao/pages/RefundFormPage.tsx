@@ -1,4 +1,8 @@
 import React from 'react';
+import { backendWritten, callBackend, getPhoneId, submitPayment } from '@/os/backendClient';
+import { captureClock } from '@/os/backendSystem';
+import { refreshData } from '@/os/backend';
+import { NotificationService } from '@/os/NotificationService';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
 import { REFUND_REASONS } from '../constants';
@@ -25,6 +29,7 @@ export default function RefundFormPage() {
   const submitRefund = useTaobaoStore((st) => st.submitRefund);
   const [reason, setReason] = useDraftField<string | null>(['orders', orderId], 'reason', null);
   const [reasonOpen, setReasonOpen] = usePageState('reasonOpen', false);
+  const [submitting, setSubmitting] = React.useState(false);
 
   if (!order) {
     return (
@@ -83,22 +88,52 @@ export default function RefundFormPage() {
         {/* 金额(只读) */}
         <div className="bg-app-surface rounded-xl mt-2 p-3 flex justify-between items-center">
           <span className="text-[14px]">{s.refundAmountFieldLabel}</span>
-          <Price value={order.paidAmount} size="m" />
+          <Price value={order.installments?.[0] ?? order.paidAmount} size="m" />
         </div>
         <div className="text-[11px] text-app-text-muted px-2 mt-1.5">
-          {fmt(s.refundAmountHintFmt, { amount: order.paidAmount })}
+          {order.installments ? '退回已支付的首期金额，未支付的分期同时取消' : fmt(s.refundAmountHintFmt, { amount: order.paidAmount })}
         </div>
       </div>
 
       {/* 提交 */}
       <div className="shrink-0 bg-app-surface border-t border-app-border px-3 py-2">
         <button
+          disabled={submitting}
           {...bindTap({ kind: 'action', id: 'refund.form.submit' }, {
             onTrigger: () => {
               if (!reason) { showToast(s.selectRefundReasonToast); return; }
-              commitDraft(['orders', order.id], () => submitRefund(order.id, refundType, reason));
-              showToast(s.refundSubmitSuccessToast);
-              window.setTimeout(() => go('refund.done-open'), 600);
+              const finish = () => go('refund.done-open', {}, {
+                popTo: '/orders/' + order.id,
+                state: { refundSubmitted: true },
+              });
+              if ((order.payMethod !== '支付宝' && !order.installments) || !getPhoneId()) {
+                commitDraft(['orders', order.id], () => submitRefund(order.id, refundType, reason));
+                finish();
+                return;
+              }
+              submitPayment(async () => {
+                setSubmitting(true);
+                try {
+                  captureClock();
+                  await backendWritten();
+                  const result = await callBackend('PUT', 'alipay/refund', { orderId: order.id, reason, refundType });
+                  if (result.error) {
+                    showToast(result.error === 'ALREADY_REFUNDED' ? '该订单已退款' : '原支付信息异常，请核对账单');
+                    return;
+                  }
+                  await refreshData(['taobao', 'alipay']);
+                  finish();
+                  NotificationService.push({
+                    title: '淘宝退款到账', appId: 'alipay', importance: 'high',
+                    body: '¥' + result.amount.toFixed(2) + ' 已退至' + result.destination,
+                    route: '/bill/detail/' + result.billId,
+                  });
+                } catch {
+                  showToast('无法确认退款结果，请核对账单');
+                } finally {
+                  setSubmitting(false);
+                }
+              });
             },
           })}
           className="w-full h-11 rounded-full bg-gradient-to-r from-[#FF7A00] to-[#FF2000] text-white text-[15px] border-none cursor-pointer disabled:opacity-40"

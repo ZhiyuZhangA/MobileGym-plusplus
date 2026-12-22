@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { didaDrafts } from '../backend';
+import React from 'react';
 import * as TimeService from '../../../os/TimeService';
 import { useDidaGestures } from '../hooks/useDidaGestures';
 import { useDidaTheme } from '../hooks/useDidaTheme';
@@ -20,7 +21,7 @@ const PremiumPage: React.FC = () => {
   const { isDark } = useDidaTheme();
   const showToast = useDidaStore((s) => s.showToast);
   const setUser = useDidaStore((s) => s.setUser);
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = didaDrafts.useDraftField(['premium'], 'agreed', false);
 
   const purchase = () => {
     const launched = window.__OS__?.startActivityForResult?.(
@@ -37,7 +38,8 @@ const PremiumPage: React.FC = () => {
       },
       (result) => {
         if (result.resultCode !== 'OK') return;
-        setUser({ premium: true });
+        didaDrafts.commitDraft(['premium'], () => setUser({ premium: true }));
+        setAgreed(false);
         showToast(t('common.paySuccess'));
       },
     );

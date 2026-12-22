@@ -2,7 +2,7 @@ import { useCallback, useContext } from 'react';
 import { UNSAFE_NavigationContext, useNavigate, useLocation } from 'react-router-dom';
 import { NAVIGATION_DECLARATION, TransitionId } from './navigation.declaration';
 import type { TransitionDeclaration } from './navigation.types';
-import { memoryHistoryPopTo } from '../../os/utils/memoryHistoryPopTo';
+import { memoryHistoryPopTo, popCompletedSteps } from '../../os/utils/memoryHistoryPopTo';
 
 export function useAppNavigate() {
   const navigate = useNavigate();
@@ -39,6 +39,8 @@ export function useAppNavigate() {
       const targetUrl = searchStr ? `${targetPathname}?${searchStr}` : targetPathname;
       if (options?.popTo) {
         memoryHistoryPopTo(navigator, options.popTo, { inclusive: options.popToInclusive });
+      } else if (id === 'refundConfirm.refundSuccess') {
+        popCompletedSteps(navigator, path => path === '/refund-confirm');
       }
       const mode = options?.mode ?? t.mode;
       const navOptions: { replace?: boolean; state?: unknown } = {};

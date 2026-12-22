@@ -1,10 +1,13 @@
 import React, { useEffect, useRef } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useTaobaoStore } from '../state';
+import { ChatPhoto, ChatPhotos } from '@/os/components/ChatPhotos';
+import { useActivityContext } from '@/os/ActivityContext';
+import { isRestoringPage } from '@/os/backendPage';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import { TopBar, Img, Price, useToast } from '../components/ui';
-import { fmt } from '../utils/format';
+import { fmt, maskPhone } from '../utils/format';
 import { IcSmile, IcCirclePlus, IcMic } from '../res/icons';
 import { commitDraft, useDraftField } from '../working';
 import { usePageState } from '@/os/hooks/usePageState';
@@ -15,6 +18,7 @@ import { usePageState } from '@/os/hooks/usePageState';
  */
 export default function ChatPage() {
   const { chatId = '' } = useParams();
+  const [params] = useSearchParams();
   const { bindTap } = useTaobaoGestures();
   const s = useStrings();
   const chat = useTaobaoStore((st) => st.chats.find((c) => c.id === chatId));
@@ -23,6 +27,7 @@ export default function ChatPage() {
   const orders = useTaobaoStore((st) => st.orders);
   const footprints = useTaobaoStore((st) => st.footprints);
   const sendChatMessage = useTaobaoStore((st) => st.sendChatMessage);
+  const sendChatPhoto = useTaobaoStore(st => st.sendChatPhoto);
   const sendChatItemCard = useTaobaoStore((st) => st.sendChatItemCard);
   const confirmChatAddress = useTaobaoStore((st) => st.confirmChatAddress);
   const markChatRead = useTaobaoStore((st) => st.markChatRead);
@@ -31,15 +36,16 @@ export default function ChatPage() {
   const [floatCardVisible, setFloatCardVisible] = usePageState('floatCardVisible', true);
   const [toast, showToast] = useToast();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { activityId } = useActivityContext();
 
   useEffect(() => {
-    if (chatId) markChatRead(chatId);
+    if (chatId && !isRestoringPage(activityId)) markChatRead(chatId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatId]);
+  }, [activityId, chatId]);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [chat?.messages.length]);
+    if (!isRestoringPage(activityId)) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+  }, [activityId, chat?.messages.length]);
 
   if (!chat) {
     return (
@@ -55,14 +61,15 @@ export default function ChatPage() {
   const recentFp = footprints
     .map((f) => items.find((i) => i.id === f.itemId))
     .find((i) => i && i.shopId === chat.shopId);
-  const relatedOrder = orders.find((o) => o.shopId === chat.shopId);
+  const fromOrder = orders.find(o => o.id === params.get('orderId') && o.shopId === chat.shopId);
+  const relatedOrder = fromOrder ?? orders.find((o) => o.shopId === chat.shopId);
   const floatItem = recentFp
     ?? (relatedOrder ? items.find((i) => i.id === relatedOrder.lines[0].itemId) : undefined);
   const defaultAddr = useTaobaoStore.getState().addresses.find((a) => a.isDefault);
 
   const send = () => {
     if (!input.trim()) return;
-    commitDraft(['chats', chat.id], () => sendChatMessage(chat.id, input));
+    commitDraft(['chats', chat.id], () => sendChatMessage(chat.id, input, fromOrder?.id));
     setInput('');
   };
 
@@ -84,7 +91,7 @@ export default function ChatPage() {
               src={m.sender === 'me' ? '/@app-assets/Taobao/avatars/me.svg' : chat.avatar}
               className="w-8 h-8 rounded-lg shrink-0"
             />
-            {m.type === 'addressConfirm' ? (
+            {m.type === 'image' ? <ChatPhoto id={m.screenshotId} /> : m.type === 'addressConfirm' ? (
               <div className="bg-app-surface rounded-xl p-3 max-w-[78%]">
                 <div className="text-[11px] text-app-text-muted mb-1">{s.serviceBotLabel}</div>
                 <div className="text-[14px] font-semibold">{s.confirmAddressCardTitle}</div>
@@ -96,7 +103,7 @@ export default function ChatPage() {
                 )}
                 <div className="text-[12px] text-app-text-muted mt-2 leading-relaxed">
                   {s.recipientLabel}{defaultAddr?.name}<br />
-                  {s.phoneLabel}{defaultAddr ? `${defaultAddr.phone.slice(0, 3)}****${defaultAddr.phone.slice(-4)}${s.numberProtectedSuffix}` : ''}<br />
+                  {s.phoneLabel}{defaultAddr ? `${maskPhone(defaultAddr.phone)}${s.numberProtectedSuffix}` : ''}<br />
                   {s.detailAddressLabel}{defaultAddr ? defaultAddr.region.replace(/ /g, '') + defaultAddr.detail : ''}
                 </div>
                 {m.confirmed ? (
@@ -123,13 +130,13 @@ export default function ChatPage() {
                 {(() => {
                   const it = items.find((i) => i.id === m.itemId);
                   return it ? (
-                    <div className="flex gap-2">
+                    <button className="flex gap-2 text-left" {...bindTap('chat.item-open', { params: { itemId: it.id } })}>
                       <Img src={it.image} className="w-12 h-12 rounded" />
                       <div className="min-w-0">
                         <div className="text-[12px] line-clamp-2">{it.title}</div>
                         <Price value={it.price} size="s" />
                       </div>
-                    </div>
+                    </button>
                   ) : <span className="text-[12px]">{s.productBracketLabel}</span>;
                 })()}
               </div>
@@ -137,6 +144,7 @@ export default function ChatPage() {
               <div className={`rounded-xl px-3 py-2 max-w-[70%] text-[14px] leading-relaxed ${
                 m.sender === 'me' ? 'bg-[#CFE8FF]' : 'bg-app-surface'
               }`}>
+                {m.orderId && <div className="mb-1 text-xs text-app-text-muted">订单 {orders.find(o => o.id === m.orderId)?.orderNo ?? '已删除'}</div>}
                 {m.content}
               </div>
             )}
@@ -145,7 +153,19 @@ export default function ChatPage() {
       </div>
 
       {/* 商品浮卡 */}
-      {chat.kind === 'shop' && floatItem && floatCardVisible && (
+      {fromOrder && floatCardVisible && (
+        <div className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-app-surface p-3">
+          <div className="min-w-0 flex-1 text-xs">
+            <div className="truncate font-semibold">{fromOrder.lines[0]?.title}</div>
+            <div className="mt-1 text-app-text-muted">订单 {fromOrder.orderNo} · ¥{fromOrder.paidAmount}</div>
+          </div>
+          <button className="rounded-full bg-[#ff5000] px-3 py-2 text-xs text-white" onClick={() => {
+            sendChatMessage(chat.id, '咨询订单 · ' + fromOrder.lines.map(l => l.title + ' ×' + l.qty).join('、'), fromOrder.id);
+            setFloatCardVisible(false);
+          }}>发送订单</button>
+        </div>
+      )}
+      {!fromOrder && chat.kind === 'shop' && floatItem && floatCardVisible && (
         <div className="shrink-0 mx-3 mb-1.5 bg-app-surface rounded-xl p-2.5 flex items-center gap-2 shadow">
           <Img src={floatItem.image} className="w-11 h-11 rounded-lg" />
           <div className="flex-1 min-w-0">
@@ -183,9 +203,7 @@ export default function ChatPage() {
           className="flex-1 bg-[#F5F5F5] rounded-full h-9 px-3 text-[14px] border-none outline-none"
           data-keep-keyboard="true"
         />
-        <button onClick={() => showToast(s.emojiUnavailable)} className="bg-transparent border-none cursor-pointer p-0 shrink-0">
-          <IcSmile size={20} className="text-app-text-muted" />
-        </button>
+        {chat.kind === 'shop' && <ChatPhotos send={shot => sendChatPhoto(chatId, shot)} />}
         {input.trim() ? (
           chat.kind === 'ai' ? (
             <button

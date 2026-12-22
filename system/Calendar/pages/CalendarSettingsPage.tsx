@@ -1,3 +1,4 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React, { useState } from 'react';
 import { IcNavForward } from '../res/icons';
 import { useCalendarStore } from '../state';
@@ -59,9 +60,9 @@ const CalendarSettingsPage: React.FC = () => {
     const { settings, updateSettings } = useCalendarStore(useShallow(s => ({ settings: s.settings, updateSettings: s.updateSettings })));
     const s = useAppStrings(strings, stringsEn);
     const [toast, setToast] = useState<{ visible: boolean; message: string }>({ visible: false, message: '' });
-    const [reminderOpen, setReminderOpen] = useState(false);
-    const [allDayReminderOpen, setAllDayReminderOpen] = useState(false);
-    const [laterReminderOpen, setLaterReminderOpen] = useState(false);
+    const [reminderOpen, setReminderOpen] = usePageState('reminderOpen', false);
+    const [allDayReminderOpen, setAllDayReminderOpen] = usePageState('allDayReminderOpen', false);
+    const [laterReminderOpen, setLaterReminderOpen] = usePageState('laterReminderOpen', false);
 
     const showToast = (message: string) => {
         setToast({ visible: true, message });

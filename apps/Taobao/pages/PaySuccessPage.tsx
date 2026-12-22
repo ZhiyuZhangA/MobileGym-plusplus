@@ -21,7 +21,10 @@ export default function PaySuccessPage() {
         <div className="bg-gradient-to-b from-[#FF5000] to-[#FF7A45] pt-8 pb-10 flex flex-col items-center text-white">
           <IcCheck size={48} />
           <div className="text-[17px] font-semibold mt-2">{s.paySuccessTitle}</div>
-          {order && <div className="mt-1.5"><span className="text-white text-[20px] font-bold">¥{order.paidAmount}</span></div>}
+          {order && <div className="mt-1.5"><span className="text-white text-[20px] font-bold">
+            {order.installments && '首期 '}¥{order.installments?.[0] ?? order.paidAmount}
+          </span></div>}
+          {order?.installments && <div className="mt-2 text-sm">共 {order.installments.length} 期 · 剩余待付 ¥{(order.paidAmount - order.installments[0]).toFixed(2)}</div>}
           <div className="text-[11px] opacity-80 mt-1">{s.greenEnergyEarnedText}</div>
         </div>
         <div className="flex gap-3 justify-center -mt-5">

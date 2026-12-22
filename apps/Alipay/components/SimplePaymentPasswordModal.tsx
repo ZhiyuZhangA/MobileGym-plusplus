@@ -1,61 +1,29 @@
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { IcDelete, IcClose } from '../res/icons';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
-import { isPayPinComplete } from '../payPin';
+import { usePaymentPin } from '../payPin';
 import { PayPinCapture } from '@/os/components/PayPinCapture';
 interface SimplePaymentPasswordModalProps {
   visible: boolean;
-  expectedPassword?: string;
+  expectedPassword: string;
   onSuccess: () => void;
 }
 
 export const SimplePaymentPasswordModal: React.FC<SimplePaymentPasswordModalProps> = ({
   visible,
-  expectedPassword: _expectedPassword = '000000',
+  expectedPassword,
   onSuccess,
 }) => {
   const s = useAlipayStrings();
   const { bindTap, bindBack } = useAlipayGestures();
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState(false);
-  const calledRef = useRef(false);
-
-  useEffect(() => {
-    if (visible) {
-      setPassword('');
-      setError(false);
-      calledRef.current = false;
-    }
-  }, [visible]);
-
-  useEffect(() => {
-    if (password.length === 6) {
-      if (calledRef.current) return;
-      if (isPayPinComplete(password)) {
-        calledRef.current = true;
-        setTimeout(() => {
-          onSuccess();
-        }, 200);
-      }
-    } else {
-      if (error && password.length > 0) setError(false);
-    }
-  }, [password, error, onSuccess]);
-
-  const handleNumberClick = (num: string) => {
-    if (password.length < 6) setPassword((prev) => prev + num);
-  };
-
-  const handleDelete = () => {
-    setPassword((prev) => prev.slice(0, -1));
-  };
+  const { password, error, input, handleNumberClick, handleDelete } =
+    usePaymentPin(visible, expectedPassword, onSuccess);
 
   if (!visible) return null;
 
   return (
     <div className="fixed inset-0 z-[120] bg-black/60 flex flex-col justify-end">
-      <PayPinCapture value={password} onChange={setPassword} />
       <div className="flex-1 flex items-center justify-center px-6">
         <div className="w-full max-w-[380px] bg-app-surface rounded-2xl shadow-xl relative">
           <button {...bindBack<HTMLButtonElement>({ stopPropagation: true })} className="absolute left-4 top-4 text-gray-300">
@@ -64,15 +32,9 @@ export const SimplePaymentPasswordModal: React.FC<SimplePaymentPasswordModalProp
           <div className="pt-10 pb-6 px-6 text-center">
             <div className="text-lg font-medium text-gray-900">{s.enter_payment_password}</div>
             <div className="h-6 mt-2 text-sm">
-              {error ? <span className="text-[#FF3B30]">{s.incorrect_payment_password}</span> : <span className="text-transparent">{s.placeholder}</span>}
+              {error && <span role="alert" className="text-[#FF3B30]">{s.incorrect_payment_password}</span>}
             </div>
-            <div className="flex justify-center gap-0 mt-2">
-              {[0, 1, 2, 3, 4, 5].map((index) => (
-                <div key={index} className="w-12 h-12 border border-app-border flex items-center justify-center first:rounded-l-lg last:rounded-r-lg">
-                  {password.length > index && <div className="w-2.5 h-2.5 rounded-full bg-black" />}
-                </div>
-              ))}
-            </div>
+            <PayPinCapture value={password} onChange={input} />
             <button className="mt-5 text-app-primary text-base">{s.forgot_password_2}</button>
           </div>
         </div>

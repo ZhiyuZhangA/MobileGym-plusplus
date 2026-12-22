@@ -1,6 +1,7 @@
 import type { ActivityResult, IntentPayload } from './types/manifest';
 import type { ActivityInstance, AppId, OSState, Task } from './types';
 import { createVolatileOsStore } from './createOsStore';
+import { getTasksMRU, getTaskTopActivity } from './taskUtils';
 
 export type OSAction =
   | { type: 'LAUNCH_APP'; appId: AppId; timestamp: number; newTask: Task }
@@ -266,6 +267,19 @@ export const TaskManager = {
   },
 
   launchApp(appId: AppId): void {
+    // A cashier or picker can be the last visible instance of this app while
+    // living on its caller's stack. Resume that task with its result callback.
+    const recent = getTasksMRU(base.getState().tasks)
+      .find(task => getTaskTopActivity(task)?.appId === appId);
+    if (recent && recent.rootAppId !== appId) {
+      TaskManager.activateTask(recent.taskId);
+      return;
+    }
+    TaskManager.launchRootApp(appId);
+  },
+
+  // Explicit routes and new-task intents need a task owned by the target app.
+  launchRootApp(appId: AppId): void {
     const taskId = nextTaskId();
     const activityId = nextActivityId();
     const stamp = nextMruStamp();

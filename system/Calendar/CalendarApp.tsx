@@ -20,12 +20,22 @@ import { CalendarEventDetailPage } from './pages/CalendarEventDetailPage';
 import { CalendarDeskThemePage } from './pages/CalendarDeskThemePage';
 import { useAppNavigationHandler } from '../../os/hooks/useAppNavigationHandler';
 import { useAppNavigate } from './navigation';
+import { useSnapshotFocus } from '@/os/hooks/useSnapshotFocus';
+import { calendarDrafts, describeCalendarPage } from './backend';
 
 
 // --- Navigation Handler ---
 const CalendarNavigationHandler: React.FC = () => {
     const { back } = useAppNavigate();
     const location = useLocation();
+    const focus = useSnapshotFocus();
+    // Keep the search alive while drilling into a result, including nested edits.
+    const [query, setQuery] = calendarDrafts.useDraftField(['search'], 'query', '');
+    const previousPath = React.useRef(location.pathname);
+    React.useEffect(() => {
+        if (location.pathname === '/' && previousPath.current !== '/') setQuery('');
+        previousPath.current = location.pathname;
+    }, [location.pathname, setQuery]);
 
     const handleBack = useCallback(() => {
         if (location.pathname !== '/') {
@@ -35,9 +45,31 @@ const CalendarNavigationHandler: React.FC = () => {
         return false;
     }, [back, location.pathname]);
 
-    useAppNavigationHandler('calendar', { onBack: handleBack });
+    useAppNavigationHandler('calendar', {
+        onBack: handleBack, describePage: describeCalendarPage,
+        legacyBackStack: route => {
+            const path = route.split('?')[0];
+            if (path === '/') return [];
+            if (path.endsWith('/edit')) return ['/', path.slice(0, -5)];
+            if (route.includes('deleteConfirm=open')) return ['/', path];
+            return ['/'];
+        },
+    });
 
-    return null;
+    return <div className="h-full" {...focus}>
+        <Routes>
+            <Route path="/search" element={<CalendarSearchPage q={query} setQ={setQuery} />} />
+            <Route path="/" element={<CalendarHomePage />} />
+            <Route path="/settings" element={<CalendarSettingsPage />} />
+            <Route path="/new-event" element={<CalendarNewEventPage />} />
+            <Route path="/event/:eventId" element={<CalendarEventDetailPage />} />
+            <Route path="/event/:eventId/edit" element={<CalendarNewEventPage />} />
+            <Route path="/date-jump" element={<CalendarDateJumpPage />} />
+            <Route path="/date-calculate" element={<CalendarDateCalculatePage />} />
+            <Route path="/subscription" element={<CalendarSubscriptionPage />} />
+            <Route path="/desk-theme" element={<CalendarDeskThemePage />} />
+        </Routes>
+    </div>;
 };
 
 // --- Main App Component ---
@@ -63,18 +95,6 @@ const CalendarApp: React.FC = () => {
             `}</style>
             <MemoryRouter>
                 <CalendarNavigationHandler />
-                <Routes>
-                    <Route path="/" element={<CalendarHomePage />} />
-                    <Route path="/settings" element={<CalendarSettingsPage />} />
-                    <Route path="/new-event" element={<CalendarNewEventPage />} />
-                    <Route path="/event/:eventId" element={<CalendarEventDetailPage />} />
-                    <Route path="/event/:eventId/edit" element={<CalendarNewEventPage />} />
-                    <Route path="/search" element={<CalendarSearchPage />} />
-                    <Route path="/date-jump" element={<CalendarDateJumpPage />} />
-                    <Route path="/date-calculate" element={<CalendarDateCalculatePage />} />
-                    <Route path="/subscription" element={<CalendarSubscriptionPage />} />
-                    <Route path="/desk-theme" element={<CalendarDeskThemePage />} />
-                </Routes>
             </MemoryRouter>
         </div>
     );

@@ -1,6 +1,6 @@
 import { useCallback, useContext } from 'react';
 import { UNSAFE_NavigationContext, useLocation, useNavigate } from 'react-router-dom';
-import { memoryHistoryPopTo } from '../../os/utils/memoryHistoryPopTo';
+import { memoryHistoryPopTo, popCompletedSteps } from '../../os/utils/memoryHistoryPopTo';
 import { NAVIGATION_DECLARATION, type TransitionId } from './navigation.declaration';
 import type { FromConstraint, TransitionDeclaration } from './navigation.types';
 
@@ -56,6 +56,8 @@ export function useAppNavigate() {
     const query = nextSearch.toString();
     const url = query ? `${pathname}?${query}` : pathname;
     if (options?.popTo) memoryHistoryPopTo(navigator, options.popTo, { inclusive: options.popToInclusive });
+    else if (id === 'success.home-open') memoryHistoryPopTo(navigator, '/');
+    else if (id === 'success.detail-open') popCompletedSteps(navigator, path => path === pathname);
     navigate(url, { replace: (options?.mode ?? transition.mode) === 'replace' });
   }, [location.pathname, location.search, navigate, navigator]);
 

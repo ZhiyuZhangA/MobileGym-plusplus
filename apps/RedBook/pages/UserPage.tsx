@@ -188,7 +188,7 @@ export const UserPage: React.FC = () => {
           }
           // Only show notes authored by this user
           const userNotes = feed.filter(note => note.authorId === user.id);
-          return userNotes;
+          return userNotes.sort((a, b) => b.createdAt - a.createdAt);
       } else if (activeTab === 'collects') {
           // If fallback user, always return empty list
           if (isFallbackUser) {

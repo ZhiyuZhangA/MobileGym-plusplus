@@ -1,6 +1,6 @@
 import React from 'react';
 import { generateWeekDays, getWeekNumber, getLunarInfo, isSameDay } from '../utils/calendarUtils';
-import * as TimeService from '../../../os/TimeService';
+import { displayDate } from '../clock';
 import { useAppStrings } from '../../../os/useAppStrings';
 import { strings } from '../res/strings';
 import { stringsEn } from '../res/strings.en';
@@ -20,7 +20,7 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({ currentDate,
     const weekNum = getWeekNumber(currentDate);
     const hours = Array.from({ length: 24 }, (_, i) => i);
 
-    const now = TimeService.getDate();
+    const now = displayDate();
     const curH = now.getHours();
     const curM = now.getMinutes();
 
