@@ -1,3 +1,4 @@
+import { clockDrafts } from '../backend';
 import React, { useMemo, useRef, useState } from 'react';
 import type { WorldCity } from '../types';
 import { strings } from '../res/strings';
@@ -14,7 +15,7 @@ export const CitySelectorPage: React.FC<{
   onAlreadySelected?: () => void;
 }> = ({ cities, selectedCityIds, onSelect, onClose, onAlreadySelected }) => {
   const s = useAppStrings(strings, stringsEn);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = clockDrafts.useDraftField(['city'], 'query', '');
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef({ startY: 0 });

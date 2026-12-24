@@ -1,3 +1,5 @@
+import { useSnapshotFocus } from '@/os/hooks/useSnapshotFocus';
+import { describeSlack } from './backend';
 // apps/Slack/SlackApp.tsx — Slack 入口
 import React, { useCallback, useContext, useEffect, useRef } from 'react';
 import {
@@ -92,7 +94,13 @@ const NavigationHandler: React.FC = () => {
     return false;
   }, []);
 
-  useAppNavigationHandler('slack', { onBack: handleBack });
+  useAppNavigationHandler('slack', { onBack: handleBack, describePage: describeSlack, legacyBackStack: route => {
+    const path = route.split('?')[0];
+    const stack = path === '/' ? [] : ['/'];
+    if (path.includes('/thread/')) stack.push(path.split('/thread/')[0]);
+    if (route.includes('sheet=')) stack.push(path);
+    return stack;
+  } });
   return null;
 };
 
@@ -101,6 +109,7 @@ const NavigationHandler: React.FC = () => {
  * 底栏只在主 Tab 出现；Toast 挂最外层一次。
  */
 const Layout: React.FC = () => {
+  const focus = useSnapshotFocus();
   const { pathname } = useLocation();
   const [sp] = useSearchParams();
   // 抽屉 / 弹层 / 长按面板都要盖住底栏；FAB 快捷卡（sheet=fabMenu）保留底栏，让用户看见 ＋
@@ -112,7 +121,7 @@ const Layout: React.FC = () => {
 
   return (
     <div
-      data-app-root="slack"
+      {...focus} data-app-root="slack"
       className="relative flex h-full flex-col overflow-hidden bg-white font-sans"
     >
       <div className="relative min-h-0 flex-1">
@@ -130,7 +139,7 @@ const Layout: React.FC = () => {
         </div>
         {!isMainTab && (
           <div className="absolute inset-0 overflow-hidden bg-white">
-            <Outlet />
+            <Outlet key={pathname} />
           </div>
         )}
       </div>

@@ -1,3 +1,5 @@
+import { useSearchMemory } from '../hooks/useSearchMemory';
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCtripStore } from '../state';
@@ -21,10 +23,11 @@ export default function FlightListPage() {
   const preferDirect = sp.get('direct') === '1';
   const flights = useCtripStore((st) => st.flights);
   const recordTaskAudit = useCtripStore((st) => st.recordTaskAudit);
-  const [sort, setSort] = React.useState('recommend');
-  const [directOnly, setDirectOnly] = React.useState(preferDirect);
-  const [period, setPeriod] = React.useState<string | null>(null);
+  const [sort, setSort] = usePageState('sort', sp.get('sort') || 'recommend');
+  const [directOnly, setDirectOnly] = usePageState('directOnly', preferDirect);
+  const [period, setPeriod] = usePageState<string | null>('period', sp.get('period'));
 
+  useSearchMemory({sort, direct:directOnly?'1':'0', period});
   const setDirectFilter = React.useCallback((enabled: boolean) => {
     setDirectOnly(enabled);
     recordTaskAudit('flightDirectOnly', { from, to, enabled });
@@ -50,7 +53,7 @@ export default function FlightListPage() {
   const dateTabs = nearbyFlightDates(date);
   const routeHasFlights = flights.some((f) => routeStationMatches(f.from, from) && routeStationMatches(f.to, to));
   const lowestPrice = (candidateDate: string) => {
-    const available = flights.filter((f) => routeStationMatches(f.from, from) && routeStationMatches(f.to, to) && isFlightAvailableOn(f, candidateDate));
+    const available = flights.filter((f) => routeStationMatches(f.from, from) && routeStationMatches(f.to, to) && (!directOnly || !f.transfer) && isFlightAvailableOn(f, candidateDate));
     return available.length ? Math.min(...available.map((f) => flightPriceOn(f, candidateDate))) : null;
   };
 
@@ -67,7 +70,7 @@ export default function FlightListPage() {
           <button
             key={d}
             type="button"
-            {...bindTap({ kind: 'action', id: 'flightSearch.query' }, { params: { from, to, date: d }, onTrigger: () => go('flightSearch.query', { from, to, date: d }, { mode: 'replace' }) })}
+            {...bindTap({ kind: 'action', id: 'flightSearch.query' }, { params: { from, to, date: d }, onTrigger: () => go('flightSearch.query', { from, to, date: d, direct:directOnly?'1':'0', passengers:sp.get('passengers')||'' }, { mode: 'replace' }) })}
             className={`flex-1 min-w-[64px] text-center py-2 border-none cursor-pointer ${d === date ? 'bg-[#EAF4FF]' : 'bg-transparent'}`}
           >
             <div className="text-[12px] text-[#333333]">{d}</div>
@@ -80,7 +83,7 @@ export default function FlightListPage() {
         {list.length === 0 ? (
           <EmptyState text={`${from}→${to} 暂无航班`} hint={s.t('可改回上海→潍坊，或切换其它城市重试')} />
         ) : list.map((f) => (
-          <div key={f.id} {...bindTap('flightList.toDetail', { params: { no: f.id } })} className="bg-white mx-2 mt-2 rounded-xl p-3 cursor-pointer">
+          <div key={f.id} role="button" aria-label={'选择航班 '+f.flightNo} {...bindTap('flightList.toDetail', { params: { no: f.id } })} className="bg-white mx-2 mt-2 rounded-xl p-3 cursor-pointer">
             <div className="flex items-center">
               <div className="text-center"><div className="text-[20px] font-bold">{f.depart}</div><div className="text-[11px] text-[#999999]">{f.fromAirport}</div></div>
               <div className="flex-1 text-center px-2">

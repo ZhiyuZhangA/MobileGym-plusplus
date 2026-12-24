@@ -131,6 +131,14 @@ export interface CtripOrder {
   image?: string;
   refundInfo?: string;
   reviewed?: boolean;       // 酒店已点评
+  details?: {
+    passengers?: Omit<Traveler, 'id'>[]; contact?: string; flightNo?: string; depart?: string; arrive?: string;
+    fromAirport?: string; toAirport?: string; fare?: string; farePrice?: number; addon?: string; addonPrice?: number;
+    insurance?: string; insurancePrice?: number; room?: string; rooms?: number; nights?: number;
+    name?: string; checkIn?: string; checkOut?: string; requests?: string[]; adults?: number; children?: number;
+  };
+  tradeNo?: string | null;
+  deadline?: number | null;
   payMethod?: 'alipay' | 'bankcard';
 }
 
@@ -148,7 +156,7 @@ export interface CsMessage { role: 'user' | 'assistant'; text: string; }
 export interface Traveler {
   id: string;
   name: string;
-  idCard: string;           // 已掩码
+  idCard: string;
   phone: string;
 }
 
@@ -200,8 +208,7 @@ export interface CtripState {
   pinnedChats: string[];           // 置顶会话酒店 id
   hotelCity: string;               // 酒店频道当前选中城市
   settings: Record<string, boolean>;  // 开关类设置
-  // 临时下单态(收银台用,不持久化)
-  _pendingOrder?: { category: CtripOrder['category']; title: string; subtitle: string; amount: number; image?: string };
+  pendingId?: string | null;
   _csLog?: CsMessage[];            // 当前客服会话(volatile)
 }
 
@@ -214,8 +221,8 @@ export interface CtripActions {
   togglePinnedChat: (id: string) => void;
   setHotelCity: (city: string) => void;
   toggleSetting: (key: string) => void;
-  startBooking: (o: NonNullable<CtripState['_pendingOrder']>) => void;
-  payPending: (method?: CtripOrder['payMethod']) => string;        // 返回新订单 id
+  startBooking: (o: Pick<CtripOrder, 'category'|'title'|'subtitle'|'image'|'details'> & { amount: number; date?: string }) => void;
+  resumePayment: (id: string) => void;
   cancelOrder: (id: string) => void;
   rebookOrder: (id: string, newDate: string) => void;
   submitHotelReview: (hotelId: string, content: string, score: number, orderId?: string) => void;

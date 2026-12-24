@@ -1,8 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { IcNavBack, IcExpand } from '../res/icons';
-import { AttachmentPanel } from './AttachmentPanel';
+import type { Message } from '../types';
+import { AttachmentPanel, MediaContent } from './AttachmentPanel';
 import { Toast } from '@/os/components/Toast';
+import { smsDrafts } from '../backend';
+import { useActivityId } from '@/os/ActivityContext';
+import { isRestoringPage } from '@/os/backendPage';
+import { usePageState } from '@/os/hooks/usePageState';
 import { markConversationRead, sendMessage, useSmsProviderState } from '../state';
 import { useTheme } from '../../../os/ThemeContext';
 import { NinePatch } from '../../../os/ui/ninepatch/NinePatch';
@@ -14,10 +19,11 @@ import { useSmsGestures } from '../hooks/useSmsGestures';
 
 const Bubble: React.FC<{
     outgoing: boolean;
+    attachment?: Message['attachment'];
     content: string;
     timestamp: string;
     status?: string;
-}> = ({ outgoing, content, timestamp, status }) => {
+}> = ({ outgoing, content, attachment, timestamp, status }) => {
     const { themeService, version } = useTheme();
     const s = useAppStrings(strings, stringsEn);
     const bubbleCls = outgoing
@@ -33,6 +39,7 @@ const Bubble: React.FC<{
 
     return (
         <div className={`flex flex-col ${outgoing ? 'items-end' : 'items-start'}`}>
+            {attachment && <MediaContent file={attachment}/>}
             {themedBg ? (
                 <NinePatch
                     src={themedBg}
@@ -65,16 +72,19 @@ export const ConversationDetailPage: React.FC = () => {
     );
     const s = useAppStrings(strings, stringsEn);
 
-    const [text, setText] = useState('');
-    const [showAttachments, setShowAttachments] = useState(false);
+    const activity = useActivityId();
+    const scope = ['conversations', conversation?.phoneNumber || conversation?.sender || ''];
+    const [text, setText] = smsDrafts.useDraftField(scope, 'message', '');
+    const [attachment,attach] = smsDrafts.useDraftField<Message['attachment'] | null>(scope,'attachment',null);
+    const [showAttachments, setShowAttachments] = usePageState('showAttachments', false);
     const [toast, setToast] = useState<{ visible: boolean; message: string }>({ visible: false, message: '' });
 
     const listRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
-        if (!conversationId) return;
+        if (!conversationId || isRestoringPage(activity)) return;
         markConversationRead(conversationId);
-    }, [conversationId, markConversationRead]);
+    }, [activity, conversationId]);
 
     useEffect(() => {
         // Scroll to bottom on first open & when new message arrives
@@ -88,13 +98,14 @@ export const ConversationDetailPage: React.FC = () => {
         window.setTimeout(() => setToast({ visible: false, message: '' }), 1200);
     };
 
-    const canSend = text.trim().length > 0 && !!conversationId && !!conversation;
+    const canSend = (text.trim().length > 0 || !!attachment) && !!conversationId && !!conversation;
     const handleSend = () => {
         if (!canSend || !conversationId || !conversation) return;
         const content = text.trim();
+        attach(null);
         setText('');
         setShowAttachments(false);
-        sendMessage(conversationId, content);
+        smsDrafts.commitDraft(scope, () => sendMessage(conversationId, content || '[附件] '+attachment?.name, attachment??undefined));
     };
 
     if (!conversationId || !conversation) {
@@ -140,7 +151,7 @@ export const ConversationDetailPage: React.FC = () => {
                         <Bubble
                             key={m.id}
                             outgoing={m.isOutgoing}
-                            content={m.content}
+                            content={m.content} attachment={m.attachment}
                             timestamp={m.timestamp}
                             status={m.status}
                         />
@@ -151,12 +162,14 @@ export const ConversationDetailPage: React.FC = () => {
 
             {/* Bottom input area */}
             <div className="flex-shrink-0 border-t border-gray-100 bg-app-bg" data-keep-keyboard="true">
-                {showAttachments && <AttachmentPanel />}
+                {attachment&&<button style={{padding:9}} onClick={()=>attach(null)}>📎 {attachment.name} ×</button>}
+                {showAttachments && <AttachmentPanel insert={t=>{setText(text+t);setShowAttachments(false)}}
+                    attach={file=>{attach(file);setShowAttachments(false)}}/>}
 
                 <div className="flex items-center px-3 py-2 gap-2">
                     <button
                         className="w-11 h-11 flex items-center justify-center bg-app-surface rounded-lg"
-                        onClick={() => setShowAttachments((v) => !v)}
+                        aria-label="添加附件" onClick={() => setShowAttachments((v) => !v)}
                     >
                         {showAttachments ? (
                             <IcExpand size={20} className="text-gray-600" />
@@ -186,6 +199,7 @@ export const ConversationDetailPage: React.FC = () => {
                         className={`w-11 h-11 flex items-center justify-center rounded-full ${canSend ? 'bg-app-primary' : 'bg-gray-200'
                             }`}
                         onPointerDown={(e) => e.preventDefault()}
+                        aria-label="发送短信" data-keep-keyboard
                         onClick={handleSend}
                         aria-disabled={!canSend}
                     >

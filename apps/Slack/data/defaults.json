@@ -431,7 +431,7 @@
       "dayOffset": -1,
       "timeMin": 720,
       "attachments": [
-        { "kind": "file", "name": "第三章讲义 v2.pdf", "ext": "PDF", "size": "1.8 MB" }
+        { "kind": "file", "name": "第三章讲义 v2.pdf", "ext": "PDF", "size": "121 KB", "bytes": 123648, "mimeType": "application/pdf", "asset": "slack:chapter-3" }
       ]
     },
     {

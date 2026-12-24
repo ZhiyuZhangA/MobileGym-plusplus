@@ -15,6 +15,7 @@ import {
     useNavigate,
     UNSAFE_NavigationContext,
 } from 'react-router-dom';
+import { describeSmsPage } from './backend';
 import { useAppNavigationHandler } from '../../os/hooks/useAppNavigationHandler';
 import { AppNavigatorRegistry } from '../../os/AppNavigatorRegistry';
 import { useActivityContext } from '../../os/ActivityContext';
@@ -60,7 +61,7 @@ const SmsNavigationHandler: React.FC = () => {
     }, [activityId, handleBackPress, navigate]);
 
     useAppNavigationHandler('sms', {
-        onBack: handleBackPress,
+        onBack: handleBackPress, describePage: describeSmsPage,
         onNavigate: (path, navigateTo) => {
             const normalized =
                 typeof path === 'string'

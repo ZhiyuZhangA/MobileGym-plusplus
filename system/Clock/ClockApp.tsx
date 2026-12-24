@@ -1,5 +1,7 @@
+import { clockDrafts, describeClockPage } from './backend';
+import { usePageState } from '@/os/hooks/usePageState';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { MemoryRouter, Navigate, Route, Routes, UNSAFE_NavigationContext, useLocation } from 'react-router-dom';
+import { MemoryRouter, UNSAFE_NavigationContext, useLocation } from 'react-router-dom';
 import { applySkinToThemeColors } from '../../os/SkinService';
 import { getDate, now as timeNow } from '../../os/TimeService';
 import { useAppNavigationHandler } from '../../os/hooks/useAppNavigationHandler';
@@ -43,18 +45,18 @@ const ClockShell: React.FC = () => {
   const addCity = useClockStore(st => st.addCity);
   const removeCities = useClockStore(st => st.removeCities);
 
-  const [showAlarmEditor, setShowAlarmEditor] = useState(false);
-  const [alarmEditorIsEditMode, setAlarmEditorIsEditMode] = useState(false);
-  const [showAlarmEditModal, setShowAlarmEditModal] = useState(false);
-  const [showRepeat, setShowRepeat] = useState(false);
-  const [showCitySelector, setShowCitySelector] = useState(false);
+  const [showAlarmEditor, setShowAlarmEditor] = usePageState('showAlarmEditor', false);
+  const [alarmEditorIsEditMode, setAlarmEditorIsEditMode] = usePageState('alarmEditorIsEditMode', false);
+  const [showAlarmEditModal, setShowAlarmEditModal] = usePageState('showAlarmEditModal', false);
+  const [showRepeat, setShowRepeat] = usePageState('showRepeat', false);
+  const [showCitySelector, setShowCitySelector] = usePageState('showCitySelector', false);
   const [showCityExistsToast, setShowCityExistsToast] = useState(false);
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [worldClockSelectionMode, setWorldClockSelectionMode] = useState(false);
-  const [worldClockSelectedIds, setWorldClockSelectedIds] = useState<string[]>([]);
-  const [editingAlarm, setEditingAlarm] = useState<Alarm>(() => ({
-    id: `a-${timeNow()}-${Math.random().toString(36).slice(2, 6)}`,
+  const [selectionMode, setSelectionMode] = usePageState('selectionMode', false);
+  const [selectedIds, setSelectedIds] = usePageState<string[]>('selectedIds', []);
+  const [worldClockSelectionMode, setWorldClockSelectionMode] = usePageState('worldClockSelectionMode', false);
+  const [worldClockSelectedIds, setWorldClockSelectedIds] = usePageState<string[]>('worldClockSelectedIds', []);
+  const [editingAlarm, setEditingAlarm] = usePageState<Alarm>('editingAlarm', () => ({
+    id: 'new',
     hour: 7,
     minute: 0,
     enabled: true,
@@ -131,7 +133,7 @@ const ClockShell: React.FC = () => {
     worldClockSelectionMode,
   ]);
 
-  useAppNavigationHandler('clock', { onBack: handleBack });
+  useAppNavigationHandler('clock', { onBack: handleBack, describePage: describeClockPage });
 
   const handleOpenAddAlarm = () => {
     setEditingAlarm({
@@ -153,7 +155,7 @@ const ClockShell: React.FC = () => {
   };
 
   const handleSaveAlarm = (alarm: Alarm) => {
-    saveAlarm(alarm);
+    clockDrafts.commitDraft(['alarms', alarm.id], () => saveAlarm(alarm));
     setShowAlarmEditor(false);
     setShowAlarmEditModal(false);
   };
@@ -226,14 +228,11 @@ const ClockShell: React.FC = () => {
     setShowCitySelector(false);
   };
 
-  const activeTab = location.pathname.replace('/', '') as TabKey;
+  const activeTab = (location.pathname.slice(1) || "alarm") as TabKey;
 
   return (
     <div className="h-full w-full relative">
-      <Routes>
-        <Route path="/" element={<Navigate to="/alarm" replace />} />
-        <Route path="/*" element={null} />
-      </Routes>
+
       <div className="absolute inset-0" style={{ display: activeTab === 'alarm' ? undefined : 'none' }}>
         <AlarmPage
           alarms={alarms}

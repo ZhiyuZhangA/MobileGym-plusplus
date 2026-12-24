@@ -7,47 +7,14 @@ import { strings } from '../res/strings';
 import { stringsEn } from '../res/strings.en';
 import { useAppStrings } from '@/os/useAppStrings';
 
-type LoadState =
-  | { status: 'loading'; text: '' }
-  | { status: 'ready'; text: string }
-  | { status: 'error'; text: '' };
-
-function decodePdfString(value: string): string {
-  return value
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '\n')
-    .replace(/\\t/g, '\t')
-    .replace(/\\\(/g, '(')
-    .replace(/\\\)/g, ')')
-    .replace(/\\\\/g, '\\');
-}
-
-function extractSimplePdfText(raw: string): string {
-  const lines: string[] = [];
-  const textObjectPattern = /BT([\s\S]*?)ET/g;
-  let objectMatch: RegExpExecArray | null;
-
-  while ((objectMatch = textObjectPattern.exec(raw)) !== null) {
-    const body = objectMatch[1];
-    const stringPattern = /\((?:\\.|[^\\)])*\)\s*Tj/g;
-    let stringMatch: RegExpExecArray | null;
-
-    while ((stringMatch = stringPattern.exec(body)) !== null) {
-      const token = stringMatch[0];
-      const encoded = token.slice(1, token.lastIndexOf(')'));
-      lines.push(decodePdfString(encoded));
-    }
-  }
-
-  return lines.join('\n').trim();
-}
+import PdfDocument from '@/os/components/PdfDocument';
 
 export const PdfPreviewPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { bindBack } = useFileManagerGestures();
   const s = useAppStrings(strings, stringsEn);
   const path = searchParams.get('path') || '';
-  const [loadState, setLoadState] = useState<LoadState>({ status: 'loading', text: '' });
+  const [blob, setBlob] = useState<Blob | null>();
 
   const fileName = useMemo(() => {
     if (!path) return s.pdf_preview_no_file;
@@ -58,40 +25,13 @@ export const PdfPreviewPage: React.FC = () => {
   const file = useMemo(() => (path ? FileSystem.getNode(path) : null), [path]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function loadPdf() {
-      if (!path || !file || file.type !== 'file') {
-        setLoadState({ status: 'error', text: '' });
-        return;
-      }
-
-      setLoadState({ status: 'loading', text: '' });
-      const blob = await FileSystem.readFile(path);
-      if (cancelled) return;
-
-      if (!blob) {
-        setLoadState({ status: 'error', text: '' });
-        return;
-      }
-
-      const raw = await blob.text();
-      if (cancelled) return;
-
-      const text = extractSimplePdfText(raw);
-      if (!text) {
-        setLoadState({ status: 'error', text: '' });
-        return;
-      }
-
-      setLoadState({ status: 'ready', text });
-    }
-
-    loadPdf();
-    return () => {
-      cancelled = true;
-    };
-  }, [file, path]);
+    let live = true;
+    setBlob(undefined);
+    void FileSystem.readFile(path).then(value => {
+      if (live) setBlob(value ?? null);
+    }).catch(() => { if (live) setBlob(null); });
+    return () => { live = false; };
+  }, [path]);
 
   return (
     <div className="h-full bg-app-surface flex flex-col">
@@ -115,27 +55,10 @@ export const PdfPreviewPage: React.FC = () => {
         </div>
       </div>
 
-      <div
-        className="flex-1 bg-white overflow-y-auto"
-        data-scroll-container="main"
-        data-scroll-direction="vertical"
-      >
-        {loadState.status === 'loading' && (
-          <div className="h-full flex items-center justify-center text-[14px] text-gray-400">
-            {s.pdf_preview_loading}
-          </div>
-        )}
-        {loadState.status === 'error' && (
-          <div className="h-full flex items-center justify-center px-8 text-center text-[14px] text-gray-400">
-            {s.pdf_preview_failed}
-          </div>
-        )}
-        {loadState.status === 'ready' && (
-          <div className="min-h-full bg-white px-7 py-8 text-[15px] leading-7 text-gray-900 whitespace-pre-wrap break-words">
-            {loadState.text}
-          </div>
-        )}
-      </div>
+      {blob ? <PdfDocument blob={blob} failure={s.pdf_preview_failed} /> :
+        <div className="flex-1 flex items-center justify-center px-8 text-center text-sm text-gray-500">
+          {blob === undefined ? s.pdf_preview_loading : s.pdf_preview_failed}
+        </div>}
     </div>
   );
 };

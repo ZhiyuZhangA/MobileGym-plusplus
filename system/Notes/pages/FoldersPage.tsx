@@ -1,3 +1,4 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React, { useMemo, useState } from 'react';
 import { IcNavBack, IcAdd, IcDelete, IcEdit, IcLock, IcTrash } from '../res/icons';
 import { SIMULATOR_CONFIG } from '@/os/data';
@@ -96,7 +97,7 @@ export const FoldersPage: React.FC = () => {
   );
   const s = useAppStrings(strings, stringsEn);
 
-  const [dialog, setDialog] = useState<null | { mode: 'add' | 'rename'; folderId?: string; initial?: string }>(null);
+  const [dialog, setDialog] = usePageState<null | { mode: 'add' | 'rename'; folderId?: string; initial?: string }>('dialog', null);
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();

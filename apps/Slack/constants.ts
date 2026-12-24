@@ -148,9 +148,6 @@ export const ATTACH_GALLERY = [
   { id: 'g4', color: '#D9B8C6', ratio: 1.2 },
 ] as const;
 
-/** 「上传文件」选中的预置文件 */
-export const ATTACH_FILE = { name: '课程结构 v3.pdf', ext: 'PDF', size: '2.4 MB' } as const;
-
 /** emoji 面板分组（inferred I-4：按官方面板结构外推） */
 export const EMOJI_CATEGORIES = [
   {

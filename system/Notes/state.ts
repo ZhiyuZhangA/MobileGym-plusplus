@@ -45,7 +45,7 @@ function sortTrashedNotes(notes: Note[]): Note[] {
 
 // ---- Types ----
 
-interface NotesState {
+export interface NotesState {
   notes: Note[];
   todos: NotesTodo[];
   folders: NotesFolder[];

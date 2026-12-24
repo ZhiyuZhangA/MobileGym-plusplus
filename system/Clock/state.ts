@@ -15,7 +15,9 @@ import { getNextTrigger } from './utils';
 
 // ---- Types ----
 
-interface ClockState {
+export interface ClockState {
+  timer: { hours: number; minutes: number; seconds: number; total: number; remaining: number; target: number | null; keepScreen: boolean };
+  stopwatch: { startedAt: number | null; elapsed: number; laps: { id: number; lap: number; total: number }[] };
   alarms: Alarm[];
   selectedCityIds: string[];
 }
@@ -40,6 +42,8 @@ interface ClockActions {
 // ---- Store ----
 
 const initialState: ClockState = {
+  timer: { hours: 0, minutes: 20, seconds: 0, total: 0, remaining: 0, target: null, keepScreen: false },
+  stopwatch: { startedAt: null, elapsed: 0, laps: [] },
   alarms: CLOCK_CONFIG.alarms as Alarm[],
   selectedCityIds: CLOCK_CONFIG.selectedCityIds,
 };

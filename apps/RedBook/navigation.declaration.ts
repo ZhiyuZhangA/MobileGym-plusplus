@@ -1062,6 +1062,7 @@ export const NAVIGATION_DECLARATION = {
         { path: '/search', search: { tab: '*', panel: null } },
         '/user/:userId',
         '/history',
+        '/chat/:userId',
       ],
       to: '/note/:id',
       search: {},

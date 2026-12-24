@@ -8,13 +8,15 @@ import {
 } from '../res/icons';
 import { FSNode } from '../../../os/types';
 
+import { officeText } from '@/os/documentText';
+
 const TEXT_PREVIEW_EXTENSIONS = new Set(['txt', 'log', 'md', 'json', 'csv']);
 
 export function isTextPreviewableFile(node: FSNode): boolean {
   if (node.type !== 'file') return false;
 
   const mime = node.mimeType || '';
-  if (mime.startsWith('text/')) return true;
+  if (mime.startsWith('text/') || officeText.test(node.name)) return true;
 
   const lowerName = node.name.toLowerCase();
   const dotIndex = lowerName.lastIndexOf('.');

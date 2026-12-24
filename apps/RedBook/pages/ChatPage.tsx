@@ -5,8 +5,8 @@ import { useActivityId } from '@/os/ActivityContext';
 import { isRestoringPage } from '@/os/backendPage';
 import * as TimeService from '@/os/TimeService';
 import { useParams } from 'react-router-dom';
-import { IcNavBack, IcMore, IcRefresh } from '../res/icons';
-const ChevronLeft = IcNavBack, MoreHorizontal = IcMore, RotateCcw = IcRefresh;
+import { IcNavBack, IcMore } from '../res/icons';
+const ChevronLeft = IcNavBack, MoreHorizontal = IcMore;
 import { useRedBookStore } from '../state';
 import { useRedBookView } from '../data/view';
 import { useShallow } from 'zustand/react/shallow';
@@ -24,8 +24,8 @@ type DisplayMessage = {
   text: string;
   isMe: boolean;
   time: string;
-  type: 'text' | 'note';
-  noteData?: { image: string; title: string; authorAvatar: string; author: string };
+  type: 'text' | 'image' | 'note';
+  noteData?: { id: string; image?: string; title: string; authorAvatar: string; author: string };
 };
 
 type MessageItemProps = {
@@ -35,23 +35,16 @@ type MessageItemProps = {
 };
 
 const MessageItem = memo<MessageItemProps>(function MessageItem({ msg, targetUserAvatar, userAvatar }) {
+  const { bindTap } = useRedBookGestures();
   return (
     <div className={`flex ${msg.isMe ? 'justify-end' : 'justify-start'} items-start gap-2 relative`}>
       {!msg.isMe && (
         <img src={targetUserAvatar} className="w-9 h-9 rounded-full object-cover bg-gray-200 flex-shrink-0" />
       )}
-      {!msg.isMe && msg.type === 'note' && (
-        <div className="absolute left-[-30px] top-[50%] -translate-y-1/2">
-          <div className="w-5 h-5 rounded-full bg-app-primary flex items-center justify-center shadow-sm">
-            <RotateCcw size={12} className="text-white" />
-          </div>
-        </div>
-      )}
       {msg.type === 'note' && msg.noteData ? (
-        <div className="max-w-[240px] bg-[#f5f5f5] rounded-[12px] overflow-hidden shadow-sm border border-gray-50">
-          <div className="relative aspect-[4/5] w-full">
-            <img src={msg.noteData.image} className="w-full h-full object-cover" />
-          </div>
+        <button className="w-[200px] max-w-[70%] text-left bg-[#f5f5f5] rounded-xl overflow-hidden shadow-sm border border-gray-100"
+          {...bindTap('note.open', { params: { id: msg.noteData.id } })}>
+          {msg.noteData.image && <img src={msg.noteData.image} alt="" className="w-full aspect-square object-cover" />}
           <div className="p-3 bg-[#f8f8f8]">
             <div className="text-[14px] text-app-text font-medium leading-snug mb-2 line-clamp-2">
               {msg.noteData.title}
@@ -61,7 +54,7 @@ const MessageItem = memo<MessageItemProps>(function MessageItem({ msg, targetUse
               <span className="text-[11px] text-[#666]">{msg.noteData.author}</span>
             </div>
           </div>
-        </div>
+        </button>
       ) : (
         <div className={`max-w-[70%] px-4 py-2.5 rounded-[16px] text-[15px] leading-relaxed ${
           msg.isMe
@@ -69,13 +62,6 @@ const MessageItem = memo<MessageItemProps>(function MessageItem({ msg, targetUse
             : 'bg-app-surface text-app-text border border-gray-100 rounded-bl-sm'
         }`}>
           {msg.text}
-        </div>
-      )}
-      {msg.type === 'note' && (
-        <div className="absolute right-[-45px] top-0">
-          <div className="w-10 h-10 rounded-full bg-app-surface border border-gray-100 flex items-center justify-center shadow-sm">
-            <span className="text-xl">🍕</span>
-          </div>
         </div>
       )}
       {msg.isMe && (
@@ -142,14 +128,21 @@ export const ChatPage: React.FC = () => {
       });
   };
 
-  const displayMessages = useMemo(() => (currentChat?.messages || []).map(msg => ({
+  const displayMessages = useMemo(() => (currentChat?.messages || []).map((msg): DisplayMessage => {
+    const note = msg.noteId ? view.notesById[msg.noteId] : undefined;
+    const author = note && (note.authorId === user.id ? user : view.usersById[note.authorId]);
+    return {
       id: msg.id,
-      text: msg.content,
+      text: msg.type === 'note' && !note ? '笔记已删除' : msg.content,
       isMe: msg.senderId === user.id,
       time: TimeService.fromTimestamp(msg.timestamp).toLocaleTimeString(locale === 'en' ? 'en-US' : undefined, { hour: '2-digit', minute: '2-digit' }),
-      type: msg.type as 'text' | 'note',
-      noteData: undefined as { image: string; title: string; authorAvatar: string; author: string } | undefined
-  })), [currentChat?.messages, user.id]);
+      type: msg.type,
+      noteData: note ? {
+        id: note.id, image: note.images[0] || note.cover, title: note.title || note.content,
+        author: author?.name ?? note.authorId, authorAvatar: author?.avatar ?? '',
+      } : undefined,
+    };
+  }), [currentChat?.messages, user, view.notesById, view.usersById, locale]);
 
   if (!targetUser) return <div className="h-full flex items-center justify-center">{s.user_not_found}</div>;
 

@@ -11,6 +11,21 @@
   },
   "mails": [
     {
+      "id": "demo-ccb-8327",
+      "accountId": "qq", "folder": "inbox",
+      "from": { "name": "个人备忘", "address": "notes@example.test" },
+      "to": [{ "name": "陈宇", "address": "1088231@qq.com" }], "cc": [],
+      "subject": "建设银行新卡资料（模拟任务）",
+      "preview": "新办的建行储蓄卡，尾号 8327，尚未绑定支付宝。",
+      "receivedAt": "-1h", "isRead": false, "isFlagged": false, "isReplied": false,
+      "category": "transactions", "attachments": [],
+      "body": [
+        { "kind": "p", "text": "中国建设银行储蓄卡（模拟资料）" },
+        { "kind": "p", "text": "卡号 9900000000058327" },
+        { "kind": "p", "text": "银行预留手机号 13812348888" }
+      ]
+    },
+    {
       "id": "m-nimbus-1",
       "accountId": "school",
       "folder": "inbox",

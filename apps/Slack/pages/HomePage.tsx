@@ -24,7 +24,7 @@ const QuickViewStrip: React.FC = () => {
   const savedCount = useSlackStore(
     (s) => s.messages.filter((m) => m.saved && !s.savedBuckets[m.id]).length,
   );
-  const draftCount = useSlackStore((s) => s.conversations.filter((c) => c.draft.trim()).length);
+  const draftCount = useSlackStore((s) => s.conversations.filter((c) => c.draft.trim() || c.draftAttachment).length);
 
   const binds: Record<string, Bind> = {
     huddle: bindTap('slack.home.openhuddle'),

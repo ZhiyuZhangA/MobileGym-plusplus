@@ -45,7 +45,7 @@ export const FileManagerApp: React.FC = () => {
   return (
     <div className="h-full w-full" style={cssVars as React.CSSProperties}>
       <MemoryRouter>
-        <FileManagerNavigationHandler />
+        <FileManagerNavigationHandler>
         <Routes>
           {/* Main tab routes - each page includes TabBar */}
           <Route path="/" element={<BrowseHomePage />} />
@@ -60,6 +60,7 @@ export const FileManagerApp: React.FC = () => {
           {/* Category views */}
           <Route path="/category/:category" element={<CategoryPage />} />
         </Routes>
+        </FileManagerNavigationHandler>
       </MemoryRouter>
     </div>
   );

@@ -44,7 +44,7 @@
       {
         "slot": 1,
         "carrier": "中国移动",
-        "phoneNumber": "138****8888",
+        "phoneNumber": "13812348888",
         "iccid": "8986***************",
         "networkType": "5G SA",
         "dataRoaming": false,
@@ -53,7 +53,7 @@
       {
         "slot": 2,
         "carrier": "中国联通",
-        "phoneNumber": "156****6666",
+        "phoneNumber": "15612346666",
         "iccid": "8986***************",
         "networkType": "4G",
         "dataRoaming": false,

@@ -66,24 +66,47 @@ const money = (v: number) => v.toFixed(2);
 export function HuabeiPage() {
   const navigate = useNavigate();
   const { huabei, huabeiDebt, transferRecords } = useAlipayStore();
-  return <div className="h-full overflow-y-auto bg-[#f5f6f8] pt-10 text-gray-900">
+  const [filter, setPanel] = usePageState('huabeiPanel', '');
+  const panel = filter || '全部';
+  const bills = transferRecords.filter(r => r.methodId === 'huabei' || r.kind === 'repayment');
+  const filtered = bills.filter(r => panel === '全部' ||
+    (panel === '还款' ? r.kind === 'repayment' : panel === '退款' ? r.kind === 'refund' : r.kind === 'payment'));
+  const [showCredit, setShowCredit] = usePageState('showCredit', false);
+  const total = Math.round((huabei + huabeiDebt) * 100) / 100;
+  return <div className="flex h-full flex-col bg-[#f5f6f8] pt-10 text-gray-900">
     <Header title="花呗" />
-    <div className="m-4 rounded-2xl bg-gradient-to-br from-[#1785ff] to-[#1350c5] p-6 text-white">
-      <div className="text-sm">可用额度（元）</div><div className="mt-1 text-4xl font-semibold">{money(huabei)}</div>
-      <div className="mt-3 text-sm">总额度 ¥{money(huabei + huabeiDebt)}</div>
-    </div>
-    <div className="m-4 rounded-2xl bg-white p-5">
-      <div className="text-sm text-gray-500">待还金额（元）</div>
-      <div className="my-3 text-3xl font-semibold">{money(huabeiDebt)}</div>
-      <button disabled={!huabeiDebt} onClick={() => navigate('/funds?operation=repay')}
-        className="w-full rounded-full bg-app-primary py-3 text-white disabled:opacity-50">{huabeiDebt ? '立即还款' : '已还清'}</button>
-    </div>
-    <div className="m-4 rounded-2xl bg-white p-5"><b>花呗明细</b>
-      {transferRecords.filter(r => r.methodId === 'huabei' || r.kind === 'repayment').map(r =>
-        <button key={r.id} className="flex w-full justify-between gap-4 border-b py-4 text-sm"
+    <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <button className="w-full rounded-2xl bg-gradient-to-br from-[#1785ff] to-[#1350c5] p-5 text-left text-white"
+        aria-expanded={showCredit} onClick={() => setShowCredit(!showCredit)}>
+        <span className="float-right text-sm">{showCredit ? '收起' : '额度详情 ›'}</span>
+        <span className="text-sm">可用额度（元）</span><span className="mt-1 block text-4xl font-semibold">{money(huabei)}</span>
+        <span className="mt-3 block text-sm">总额度 ¥{money(total)}</span>
+        {showCredit && <span className="mt-3 block border-t border-white/30 pt-3 text-sm">
+          已用额度 ¥{money(huabeiDebt)} · 使用比例 {total ? (100 * huabeiDebt / total).toFixed(1) : 0}%
+          <span className="mt-2 block">还款或退款到账后，相应额度会恢复。</span>
+        </span>}
+      </button>
+      <section className="my-4 rounded-2xl bg-white p-5">
+        <div className="text-sm text-gray-500">待还金额（元）</div>
+        <div className="mt-2 flex items-center justify-between">
+          <strong className="text-3xl">{money(huabeiDebt)}</strong>
+          {huabeiDebt > 0 ? <button onClick={() => navigate('/funds?operation=repay')}
+            className="rounded-full bg-app-primary px-5 py-2.5 text-white">立即还款</button> :
+            <span className="text-sm text-green-600">暂无待还款</span>}
+        </div>
+      </section>
+      <section className="rounded-2xl bg-white p-4"><b>花呗账单</b>
+        <div className="my-4 flex gap-2">{['全部', '消费', '还款', '退款'].map(name =>
+          <button key={name} aria-pressed={name === panel} onClick={() => setPanel(name)}
+            className="flex-1 rounded-full bg-gray-50 py-2 text-sm aria-pressed:bg-blue-50 aria-pressed:text-app-primary">{name}</button>)}</div>
+        {!filtered.length && <p className="py-6 text-center text-sm text-gray-500">暂无{panel === '全部' ? '交易' : panel}记录</p>}
+        {filtered.map(r => <button key={r.id} className="flex w-full items-center gap-3 border-b py-4 text-sm"
           onClick={() => navigate('/bill/detail/' + r.id)}>
-          <span className="truncate">{r.displayTitle || r.counterpartyName}</span><span>{money(r.delta)}</span>
+          <span className="flex-1 truncate text-left">{r.displayTitle || r.counterpartyName}
+            <span className="block truncate text-xs text-gray-500">{r.subject}</span></span>
+          <span>{money(r.delta)}</span><IcNavForward size={14} />
         </button>)}
+      </section>
     </div>
   </div>;
 }

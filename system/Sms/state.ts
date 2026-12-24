@@ -1,8 +1,7 @@
-import { useSyncExternalStore } from 'react';
 import { createAppStoreWithActions } from '../../os/createAppStore';
 import { SMS_CONFIG } from './data';
 import ContentResolver from '../../os/ContentResolver';
-import { ensureSmsProviderRegistered } from '../../os/providers/SmsProvider';
+import { useSmsProviderStore } from '../../os/providers/SmsProvider';
 import * as TimeService from '../../os/TimeService';
 import { NotificationService } from '../../os/NotificationService';
 import type { Conversation, Message } from './types';
@@ -71,43 +70,10 @@ export const useSmsStore = createAppStoreWithActions<SmsState, SmsActions>(
   },
 );
 
-function buildSmsSnapshot(): { conversations: Conversation[]; messagesByConversationId: MessagesByConversationId } {
-  ensureSmsProviderRegistered();
-  const conversations = ContentResolver.query<Conversation>('content://sms/conversations').items;
-  const messagesByConversationId: MessagesByConversationId = {};
-  conversations.forEach((conversation) => {
-    messagesByConversationId[conversation.id] = ContentResolver.query<Message>(
-      `content://sms/messages?conversationId=${conversation.id}`,
-    ).items;
-  });
-  return { conversations, messagesByConversationId };
-}
-
-function getEmptySmsSnapshot(): { conversations: Conversation[]; messagesByConversationId: MessagesByConversationId } {
-  return { conversations: [], messagesByConversationId: {} };
-}
-
-let _smsSnapshot: { conversations: Conversation[]; messagesByConversationId: MessagesByConversationId } | null = null;
-
-function ensureSmsSnapshot(): { conversations: Conversation[]; messagesByConversationId: MessagesByConversationId } {
-  if (_smsSnapshot) return _smsSnapshot;
-  _smsSnapshot = buildSmsSnapshot();
-  return _smsSnapshot;
-}
-
-function subscribeSms(listener: () => void): () => void {
-  return ContentResolver.registerContentObserver('content://sms', () => {
-    _smsSnapshot = buildSmsSnapshot();
-    listener();
-  });
-}
-
-function getSmsSnapshot() {
-  return ensureSmsSnapshot();
-}
-
+// Subscribe to the provider itself. A cached query can be stale after delivery
+// while no SMS screen is mounted, or after a phone snapshot is loaded.
 export function useSmsProviderState(): { conversations: Conversation[]; messagesByConversationId: MessagesByConversationId } {
-  return useSyncExternalStore(subscribeSms, getSmsSnapshot, getEmptySmsSnapshot);
+  return useSmsProviderStore();
 }
 
 /** Check whether a string looks like a valid phone number.
@@ -161,7 +127,7 @@ export function markAllRead(): number {
   return changed;
 }
 
-export function sendMessage(conversationId: string, content: string): void {
+export function sendMessage(conversationId: string, content: string, attachment?: Message['attachment']): void {
   const trimmed = content.trim();
   if (!conversationId || !trimmed) return;
 
@@ -169,6 +135,7 @@ export function sendMessage(conversationId: string, content: string): void {
     `content://sms/messages?conversationId=${encodeURIComponent(conversationId)}`,
     {
       id: randomId('msg'),
+      ...(attachment ? {attachment} : {}),
       content: trimmed,
       timestamp: TimeService.formatTime(),
       isOutgoing: true,
@@ -191,5 +158,5 @@ export function sendMessage(conversationId: string, content: string): void {
 }
 
 export function getUnreadCount(): number {
-  return ensureSmsSnapshot().conversations.filter((conversation) => conversation.isUnread).length;
+  return useSmsProviderStore.getState().conversations.filter((conversation) => conversation.isUnread).length;
 }

@@ -1,3 +1,4 @@
+import {useSmsStore} from '../state';
 import React from 'react';
 import type { Conversation } from '../types';
 
@@ -30,6 +31,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
         isUnread,
         simSlot,
     } = conversation;
+    const settings = useSmsStore(s=>s.settings);
 
     return (
         <div
@@ -47,7 +49,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
                 )}
             </div>
 
-            {/* Avatar */}
+            {settings.show_avatar!==false&&<>
             <div className="flex-shrink-0 mr-3">
                 <div
                     className="w-10 h-10 rounded-full flex items-center justify-center overflow-hidden"
@@ -57,13 +59,13 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
                         <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
                     ) : (
                         <span className="text-white text-sm font-medium">
-                            {avatarText || sender.charAt(0)}
+                            {settings.text_avatar===false?'':(avatarText || sender.charAt(0))}
                         </span>
                     )}
                 </div>
             </div>
 
-            {/* Content */}
+            </>}
             <div className="flex-1 min-w-0">
                 {/* Header row: sender + SIM badge + timestamp */}
                 <div className="flex items-center gap-1.5 mb-1">
@@ -82,7 +84,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
 
                 {/* Preview text */}
                 <p className="text-[14px] text-app-text-muted line-clamp-2 leading-snug">
-                    {preview}
+                    {settings.show_preview===false?'[短信]':preview}
                 </p>
             </div>
         </div>

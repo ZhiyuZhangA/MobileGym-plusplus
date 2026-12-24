@@ -1,3 +1,4 @@
+import { clockDrafts } from '../backend';
 import React, { useRef, useState } from 'react';
 import type { Alarm } from '../types';
 import { strings } from '../res/strings';
@@ -18,11 +19,11 @@ export const AlarmEditorSheet: React.FC<{
   onOpenRepeat: () => void;
 }> = ({ alarm, isEdit = false, onClose, onSave, onOpenRepeat }) => {
   const s = useAppStrings(strings, stringsEn);
-  const [hour, setHour] = useState(alarm.hour);
-  const [minute, setMinute] = useState(alarm.minute);
-  const [vibrate, setVibrate] = useState(alarm.vibrate ?? true);
-  const [autoDelete, setAutoDelete] = useState(alarm.autoDelete ?? false);
-  const [note, setNote] = useState(alarm.note ?? '');
+  const [hour, setHour] = clockDrafts.useDraftField(['alarms', alarm.id], 'hour', alarm.hour);
+  const [minute, setMinute] = clockDrafts.useDraftField(['alarms', alarm.id], 'minute', alarm.minute);
+  const [vibrate, setVibrate] = clockDrafts.useDraftField(['alarms', alarm.id], 'vibrate', alarm.vibrate ?? true);
+  const [autoDelete, setAutoDelete] = clockDrafts.useDraftField(['alarms', alarm.id], 'autoDelete', alarm.autoDelete ?? false);
+  const [note, setNote] = clockDrafts.useDraftField(['alarms', alarm.id], 'note', alarm.note ?? '');
 
   const now = getDate();
   const tempAlarm: Alarm = { ...alarm, hour, minute };

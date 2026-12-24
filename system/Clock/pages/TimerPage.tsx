@@ -1,3 +1,4 @@
+import { useClockStore, type ClockState } from '../state';
 import React, { useEffect, useRef, useState } from 'react';
 import { strings } from '../res/strings';
 import { stringsEn } from '../res/strings.en';
@@ -17,56 +18,28 @@ const formatTimerValue = (seconds: number) => {
 
 export const TimerPage: React.FC = () => {
   const s = useAppStrings(strings, stringsEn);
-  const [hours, setHours] = useState(0);
-  const [minutes, setMinutes] = useState(20);
-  const [seconds, setSeconds] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [remaining, setRemaining] = useState(0);
-  const [total, setTotal] = useState(0);
-  const [keepScreen, setKeepScreen] = useState(false);
-  const targetRef = useRef<number | null>(null);
-
+  const timer = useClockStore(s => s.timer);
+  const { hours, minutes, seconds, total, target, keepScreen } = timer;
+  const running = target !== null;
+  const update = (patch: Partial<ClockState['timer']>) =>
+    useClockStore.setState(s => ({ timer: { ...s.timer, ...patch } }));
+  const [, tick] = useState(0);
+  const remaining = target === null ? timer.remaining : Math.max(0, Math.ceil((target - timeNow()) / 1000));
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => {
-      if (!targetRef.current) return;
-      const next = Math.max(0, Math.ceil((targetRef.current - timeNow()) / 1000));
-      setRemaining(next);
-      if (next <= 0) {
-        setRunning(false);
-      }
+    if (target === null) return;
+    const interval = setInterval(() => {
+      tick(i => i + 1);
     }, 200);
-    return () => clearInterval(timer);
-  }, [running]);
+    return () => clearInterval(interval);
+  }, [target]);
 
   const handleStart = () => {
     const duration = hours * 3600 + minutes * 60 + seconds;
-    if (duration <= 0) return;
-    setTotal(duration);
-    setRemaining(duration);
-    targetRef.current = timeNow() + duration * 1000;
-    setRunning(true);
+    if (duration > 0) update({ total: duration, remaining: duration, target: timeNow() + duration * 1000 });
   };
-
-  const handlePause = () => {
-    if (!targetRef.current) return;
-    const next = Math.max(0, Math.ceil((targetRef.current - timeNow()) / 1000));
-    setRemaining(next);
-    targetRef.current = null;
-    setRunning(false);
-  };
-
-  const handleResume = () => {
-    targetRef.current = timeNow() + remaining * 1000;
-    setRunning(true);
-  };
-
-  const handleStop = () => {
-    setRunning(false);
-    targetRef.current = null;
-    setRemaining(0);
-    setTotal(0);
-  };
+  const handlePause = () => update({ target: null, remaining });
+  const handleResume = () => update({ target: timeNow() + remaining * 1000 });
+  const handleStop = () => update({ target: null, total: 0, remaining: 0 });
 
   const presetList = [
     { label: '00:20:00', seconds: 1200 },
@@ -81,9 +54,7 @@ export const TimerPage: React.FC = () => {
     const hh = Math.floor(secondsValue / 3600);
     const mm = Math.floor((secondsValue % 3600) / 60);
     const ss = secondsValue % 60;
-    setHours(hh);
-    setMinutes(mm);
-    setSeconds(ss);
+    update({ hours: hh, minutes: mm, seconds: ss });
   };
 
   const progress = total > 0 ? (remaining / total) * 100 : 0;
@@ -103,11 +74,11 @@ export const TimerPage: React.FC = () => {
         {!running && remaining === 0 ? (
           <>
             <div className="flex justify-center items-center gap-2 mt-12 -mb-2">
-              <WheelColumn value={hours} options={Array.from({ length: 24 }, (_, i) => i)} onChange={setHours} large wrap />
+              <WheelColumn value={hours} options={Array.from({ length: 24 }, (_, i) => i)} onChange={hours => update({ hours })} large wrap />
               <span className="text-[42px] font-medium text-black leading-none pb-2">:</span>
-              <WheelColumn value={minutes} options={Array.from({ length: 60 }, (_, i) => i)} onChange={setMinutes} large wrap />
+              <WheelColumn value={minutes} options={Array.from({ length: 60 }, (_, i) => i)} onChange={minutes => update({ minutes })} large wrap />
               <span className="text-[42px] font-medium text-black leading-none pb-2">:</span>
-              <WheelColumn value={seconds} options={Array.from({ length: 60 }, (_, i) => i)} onChange={setSeconds} large wrap />
+              <WheelColumn value={seconds} options={Array.from({ length: 60 }, (_, i) => i)} onChange={seconds => update({ seconds })} large wrap />
             </div>
             <div className="grid grid-cols-3 gap-3 mt-12 mb-6">
               {presetList.map(item => (
@@ -127,7 +98,7 @@ export const TimerPage: React.FC = () => {
             <div className="flex items-center justify-center mt-auto pb-28">
               <button
                 className="px-14 h-14 rounded-full bg-app-surface shadow flex items-center justify-center text-app-primary"
-                onClick={handleStart}
+                aria-label="开始计时" onClick={handleStart}
               >
                 <IcPlay size={28} />
               </button>
@@ -156,7 +127,7 @@ export const TimerPage: React.FC = () => {
                   <div className="text-[32px] font-medium text-black">{formatTimerValue(remaining)}</div>
                   <div className="text-[12px] text-gray-400">{s.timer_total_minutes_prefix}{Math.round(total / 60)}{s.timer_total_minutes_suffix}</div>
                   <button
-                    onClick={() => setKeepScreen(!keepScreen)}
+                    onClick={() => update({ keepScreen: !keepScreen })}
                     className="mt-3 px-4 py-1 rounded-full bg-app-primary text-white text-[12px] flex items-center gap-1"
                   >
                     <IcSun size={14} />
@@ -166,15 +137,15 @@ export const TimerPage: React.FC = () => {
               </div>
             </div>
             <div className="flex items-center justify-center gap-20 pb-28">
-              <button onClick={handleStop} className="w-14 h-14 rounded-full bg-app-surface shadow flex items-center justify-center text-app-primary">
+              <button aria-label="结束计时" onClick={handleStop} className="w-14 h-14 rounded-full bg-app-surface shadow flex items-center justify-center text-app-primary">
                 <IcStop size={20} />
               </button>
               {running ? (
-                <button onClick={handlePause} className="w-14 h-14 rounded-full bg-app-surface shadow flex items-center justify-center text-app-primary">
+                <button aria-label="暂停计时" onClick={handlePause} className="w-14 h-14 rounded-full bg-app-surface shadow flex items-center justify-center text-app-primary">
                   <IcPause size={22} />
                 </button>
               ) : (
-                <button onClick={handleResume} className="w-14 h-14 rounded-full bg-app-surface shadow flex items-center justify-center text-app-primary">
+                <button aria-label="继续计时" onClick={handleResume} className="w-14 h-14 rounded-full bg-app-surface shadow flex items-center justify-center text-app-primary">
                   <IcPlay size={22} />
                 </button>
               )}

@@ -1,3 +1,4 @@
+import { useSavedSet } from '../backend';
 /**
  * Recent Files Page
  * 
@@ -15,7 +16,7 @@ import { FSNode } from '@/os/types';
 import * as FileSystem from '@/os/FileSystemService';
 import { useFileManagerGestures } from '../hooks/useFileManagerGestures';
 import { AsyncImage } from '../components/AsyncImage';
-import { getFileIcon, getFileIconColor } from '../utils/fileUtils';
+import { getFileIcon, getFileIconColor, isPdfPreviewableFile, isTextPreviewableFile } from '../utils/fileUtils';
 import { TabBar } from '../components/TabBar';
 import { Toast } from '@/os/components/Toast';
 import { ConfirmDialog, ActionMenu, FileDetailsDialog, InputDialog } from '../components/Dialog';
@@ -39,7 +40,7 @@ export const RecentPage: React.FC = () => {
   const transferDialog = searchParams.get('transferDialog');
 
   // Selection state (local state)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedIds, setSelectedIds] = useSavedSet('selectedIds');
 
   const isLongPress = useRef(false);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -94,7 +95,7 @@ export const RecentPage: React.FC = () => {
 
   const [items, setItems] = useState<FSNode[]>([]);
   const [scrollTop, setScrollTop] = useState(0);
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const [collapsedGroups, setCollapsedGroups] = useSavedSet('collapsedGroups');
   const [toast, setToast] = useState({ message: '', visible: false });
 
   const showToast = (message: string) => {
@@ -175,7 +176,9 @@ export const RecentPage: React.FC = () => {
       toggleSelect(item.id);
       return;
     }
-    if (item.mimeType?.startsWith('image/')) {
+    if (isPdfPreviewableFile(item)) go('file.pdf.open', { path: item.path });
+    else if (isTextPreviewableFile(item)) go('file.text.open', { path: item.path });
+    else if (item.mimeType?.startsWith('image/')) {
       window.__OS__?.startActivity?.({
         action: 'ACTION_VIEW',
         type: item.mimeType,
@@ -264,7 +267,7 @@ export const RecentPage: React.FC = () => {
   const doRename = async (newName: string) => {
     if (!modalTargetItem) return;
     const parentPath = modalTargetItem.path.substring(0, modalTargetItem.path.lastIndexOf('/'));
-    const result = await FileSystem.moveNode(modalTargetItem.path, `${parentPath}/${newName}`);
+    const result = await FileSystem.moveNode(modalTargetItem.path, `${parentPath}/${newName}`, true);
     if (result) { showToast(s.toast_rename_success); }
     else showToast(s.toast_rename_failed);
     closeModal();
@@ -343,6 +346,8 @@ export const RecentPage: React.FC = () => {
                     {groupItems.map(item => {
                       const isSelected = selectedIds.has(item.id);
                       const isImage = item.mimeType?.startsWith('image/');
+                      const action = isImage ? 'file.image.open' : isPdfPreviewableFile(item) ? 'file.pdf.open'
+                        : isTextPreviewableFile(item) ? 'file.text.open' : null;
                       const Icon = isImage ? null : getFileIcon(item);
                       const iconColor = isImage ? '' : getFileIconColor(item);
                       return (
@@ -353,8 +358,8 @@ export const RecentPage: React.FC = () => {
                           onPointerUp={handlePointerUp}
                           onPointerCancel={handlePointerUp}
                           onPointerLeave={handlePointerUp}
-                          {...(isImage ? {
-                            'data-action': 'file.image.open',
+                          {...(action ? {
+                            'data-action': action,
                             'data-action-type': 'open',
                             'data-action-params': JSON.stringify({ path: item.path }),
                           } : {})}

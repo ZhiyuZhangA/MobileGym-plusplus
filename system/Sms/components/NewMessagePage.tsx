@@ -1,7 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { IcNavBack, IcUser, IcCheck, IcExpand } from '../res/icons';
-import { AttachmentPanel } from './AttachmentPanel';
+import type { Message } from '../types';
+import { AttachmentPanel, MediaContent } from './AttachmentPanel';
+import { smsDrafts } from '../backend';
+import { usePageState } from '@/os/hooks/usePageState';
 import { ensureConversation, sendMessage, isValidPhoneNumber, useSmsProviderState } from '../state';
 import { SendArrowIcon, QuestionCircleIcon } from '../res/icons';
 import { strings } from '../res/strings';
@@ -31,20 +34,22 @@ export const NewMessagePage: React.FC = () => {
         const payload = os?.getIntentPayload?.(activityId) ?? os?.getIntentPayload?.('sms');
         return (payload as { data?: Record<string, any> } | null)?.data;
     }, [activityId]);
-    const [showAttachments, setShowAttachments] = useState(false);
-    const [recipient, setRecipient] = useState(
-        () => (typeof intentData?.address === 'string' ? intentData.address : null)
+    const scope = ['compose'];
+    const [attachment,attach] = smsDrafts.useDraftField<Message['attachment'] | null>(scope,'attachment',null);
+    const [showAttachments, setShowAttachments] = usePageState('showAttachments', false);
+    const [recipient, setRecipient] = smsDrafts.useDraftField(scope, 'recipient',
+        (typeof intentData?.address === 'string' ? intentData.address : null)
             ?? queryParams.get('address')
             ?? '',
     );
-    const [message, setMessage] = useState(
-        () => (typeof intentData?.body === 'string' ? intentData.body : null)
+    const [message, setMessage] = smsDrafts.useDraftField(scope, 'message',
+        (typeof intentData?.body === 'string' ? intentData.body : null)
             ?? queryParams.get('body')
             ?? '',
     );
-    const [boundPhone, setBoundPhone] = useState<string | null>(null);
-    const [showSuggestions, setShowSuggestions] = useState(false);
-    const [showErrorDialog, setShowErrorDialog] = useState(false);
+    const [boundPhone, setBoundPhone] = smsDrafts.useDraftField(scope, 'boundPhone', '');
+    const [showSuggestions, setShowSuggestions] = usePageState('showSuggestions', false);
+    const [showErrorDialog, setShowErrorDialog] = usePageState('showErrorDialog', false);
 
     const allContacts = useMemo(() => {
         const result: ContactOption[] = [];
@@ -83,7 +88,7 @@ export const NewMessagePage: React.FC = () => {
 
     const handleRecipientChange = (value: string) => {
         setRecipient(value);
-        setBoundPhone(null);
+        setBoundPhone('');
         setShowSuggestions(value.trim().length > 0);
     };
 
@@ -97,7 +102,7 @@ export const NewMessagePage: React.FC = () => {
 
     const handleSend = () => {
         const trimmedRecipient = recipient.trim();
-        if (!trimmedRecipient || !message.trim()) return;
+        if (!trimmedRecipient || (!message.trim()&&!attachment)) return;
         let phoneNumber = boundPhone;
         if (!phoneNumber && isValidPhoneNumber(trimmedRecipient)) {
             phoneNumber = trimmedRecipient;
@@ -108,13 +113,14 @@ export const NewMessagePage: React.FC = () => {
         }
         const convId = ensureConversation(trimmedRecipient, phoneNumber);
         if (!convId) return;
-        sendMessage(convId, message.trim());
+        smsDrafts.commitDraft(scope, () => sendMessage(convId, message.trim() || '[附件] '+attachment?.name,attachment??undefined));
+        attach(null);
         setMessage('');
         setShowAttachments(false);
         go('conversation.open.fromNew', { conversationId: convId });
     };
 
-    const canSend = recipient.trim().length > 0 && message.trim().length > 0;
+    const canSend = recipient.trim().length > 0 && (message.trim().length > 0 || !!attachment);
 
     return (
         <div className="h-full bg-app-surface flex flex-col">
@@ -145,7 +151,7 @@ export const NewMessagePage: React.FC = () => {
                         className="flex-1 text-[16px] text-app-text outline-none"
                         placeholder=""
                     />
-                    <button className="w-10 h-10 flex items-center justify-center text-app-text-muted">
+                    <button aria-label="选择联系人" onClick={()=>setShowSuggestions(!showSuggestions)} className="w-10 h-10 flex items-center justify-center text-app-text-muted">
                         {showSuggestions ? (
                             <IcCheck size={22} className="text-blue-500" />
                         ) : (
@@ -181,11 +187,13 @@ export const NewMessagePage: React.FC = () => {
                     <div className="flex-1" />
                     {/* Bottom input area */}
                     <div className="flex-shrink-0 border-t border-gray-100 bg-app-bg">
-                        {showAttachments && <AttachmentPanel />}
+                        {attachment&&<button style={{padding:9}} onClick={()=>attach(null)}>📎 {attachment.name} ×</button>}
+                {showAttachments && <AttachmentPanel insert={t=>{setMessage(message+t);setShowAttachments(false)}}
+                    attach={file=>{attach(file);setShowAttachments(false)}}/>}
                         <div className="flex items-center px-3 py-2 gap-2">
                             <button
                                 className="w-11 h-11 flex items-center justify-center bg-app-surface rounded-lg"
-                                onClick={toggleAttachments}
+                                aria-label="添加附件" onClick={toggleAttachments}
                             >
                                 {showAttachments ? (
                                     <IcExpand size={20} className="text-gray-600" />
@@ -213,6 +221,7 @@ export const NewMessagePage: React.FC = () => {
                             <button
                                 className={`w-11 h-11 flex items-center justify-center rounded-full ${canSend ? 'bg-app-primary' : 'bg-gray-200'}`}
                                 onPointerDown={(e) => e.preventDefault()}
+                                aria-label="发送短信" data-keep-keyboard
                                 onClick={handleSend}
                                 aria-disabled={!canSend}
                             >

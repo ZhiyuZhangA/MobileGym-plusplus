@@ -12,7 +12,8 @@ import { dimens } from './res/dimens';
 import { anim } from './res/anim';
 import { MemoryRouter, Routes, Route, useLocation, Outlet } from 'react-router-dom';
 import { IcTabHome, IcTabFinance, IcTabVideo, IcTabMessage, IcTabMe, IcScan, IcQrCode, IcBus, IcWalletCards, IcSecureCheck, IcFastPay, IcTicket, IcTaxi, IcMovie, IcTransfer, IcCard, IcPhone, IcGrid, IcApp, IcPiggyBank, IcCoins, IcTrend, IcShield, IcReceive, IcMore, IcNavBack, IcSearch, IcAdd, IcExpand, IcNavForward, IcSettings, IcHeadphone, IcArrow, IcHelp, IcClock, IcClose, IcFile, IcChart, IcWallet, IcCircle, IcDroplet, IcBusiness, IcBank, IcBuilding, IcMedical, IcHeart } from './res/icons';
-import { useAlipayStore, computeUnread } from './state';
+import { computeUnread } from './state';
+import { useTransferChats } from './hooks/useTransferChats';
 import { HomePage } from './pages/HomePage';
 import { FinancePage } from './pages/FinancePage';
 import { MessagesPage } from './pages/MessagesPage';
@@ -59,7 +60,7 @@ import { BillSearchPage } from './pages/BillSearchPage';
 import { PaymentPasswordChangePage } from './pages/PaymentPasswordChangePage';
 import { BankCardsPage } from './pages/BankCardsPage';
 import { AddBankCardPage } from './pages/AddBankCardPage';
-import { AddBankCardVerifyPage } from './pages/AddBankCardVerifyPage';
+
 import { RechargePage } from './pages/RechargePage';
 import { RechargeSuccessPage } from './pages/RechargeSuccessPage';
 import { RechargeCardPage } from './pages/RechargeCardPage';
@@ -84,8 +85,7 @@ const TAB_PATH_TO_ID: Record<string, string> = { '/': 'home', '/finance': 'finan
 const TabBar: React.FC = () => {
   const { pathname } = useLocation();
   const activeTab = TAB_PATH_TO_ID[pathname] ?? '';
-  const conversations = useAlipayStore(s => s.conversations);
-  const chatHistory = useAlipayStore(s => s.chatHistory);
+  const { conversations, chatHistory } = useTransferChats();
   const { bindTap } = useAlipayGestures();
   const s = useAlipayStrings();
   const locale = useLocale();
@@ -239,7 +239,7 @@ export const AlipayApp: React.FC = () => {
               <Route path="settings/payment/bank-cards" element={<BankCardsPage />} />
               <Route path="bank-cards" element={<BankCardsPage />} />
               <Route path="bank-cards/add" element={<AddBankCardPage />} />
-              <Route path="bank-cards/add/verify" element={<AddBankCardVerifyPage />} />
+              <Route path="bank-cards/add/verify" element={<AddBankCardPage />} />
               <Route path="settings/payment/recharge" element={<RechargeCardPage />} />
               <Route path="settings/payment/subscriptions" element={<SubscriptionsPage />} />
               <Route path="pay/refund" element={<RefundPage />} />

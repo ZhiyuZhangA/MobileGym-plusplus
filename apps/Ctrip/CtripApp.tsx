@@ -1,9 +1,10 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
-import { MemoryRouter, Routes, Route, useLocation, UNSAFE_NavigationContext } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, useNavigate, UNSAFE_NavigationContext } from 'react-router-dom';
 import { useAppNavigationHandler } from '@/os/hooks/useAppNavigationHandler';
 import { useDarkMode } from '@/os/hooks/useDarkMode';
 import { themeToCssVars } from '@/os/utils/themeToCssVars';
 import { manifest } from './manifest';
+import { describeCtrip } from './backend';
 import { MAIN_TABS } from './constants';
 import { useCtripStore } from './state';
 import { useCtripGestures } from './hooks/useCtripGestures';
@@ -73,6 +74,7 @@ const TAB_ICONS = {
 function CtripNavigationHandler() {
   const location = useLocation();
   const { navigator } = useContext(UNSAFE_NavigationContext);
+  const navigate = useNavigate();
   const historyIndexRef = useRef(0);
   const navRef = useRef(navigator as { index?: number; go?: (d: number) => void });
   navRef.current = navigator as { index?: number; go?: (d: number) => void };
@@ -83,6 +85,17 @@ function CtripNavigationHandler() {
   }, [location, navigator]);
 
   const handleBackPress = useCallback((): boolean => {
+    const params = new URLSearchParams(location.search);
+    if (params.has('panel')) {
+      params.delete('panel');
+      navigate({search:params.toString()}, {replace:true});
+      return true;
+    }
+    if (location.pathname.startsWith('/flight/') && location.pathname.endsWith('/booking') && Number(params.get('stage')) > 0) {
+      params.set('stage',String(Number(params.get('stage'))-1));
+      navigate({search:params.toString()}, {replace:true});
+      return true;
+    }
     const mem = navRef.current;
     const idx = typeof mem.index === 'number' ? mem.index : historyIndexRef.current;
     if (idx > 0) {
@@ -90,10 +103,11 @@ function CtripNavigationHandler() {
       return true;
     }
     return false; // 栈底:交还 OS 退到桌面
-  }, []);
+  }, [navigate, location.pathname, location.search]);
 
   useAppNavigationHandler(manifest.id, {
     onBack: handleBackPress,
+    describePage: describeCtrip,
     onNavigate: (path, navigateToPath) => {
       navigateToPath(path.startsWith('/') ? path : `/${path}`);
     },

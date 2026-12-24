@@ -1,17 +1,20 @@
+import { useComposerDraft } from '../backend';
+import { LocalFiles, FileBadge } from '../components/LocalFiles';
+import { usePageState } from '@/os/hooks/usePageState';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useSlackGestures } from '../hooks/useSlackGestures';
 import { useI18n } from '../i18n';
 import { useSlackStore, ME, timelineOf } from '../state';
 import { SLACKBOT_DELAY, SLACKBOT_RULES } from '../constants';
-import { copyToClipboard, pickImages, messageUrl } from '../utils/osCaps';
+import { copyToClipboard, messageUrl } from '../utils/osCaps';
 import { NEUTRAL, GREEN } from '../res/colors';
 import { IcBack, IcClose, IcHuddle, IcPlus, IcSend } from '../res/icons';
 import MessageList from '../components/MessageList';
 import Avatar, { AvatarStack } from '../components/Avatar';
 import MessageMenuSheet from '../components/conversation/MessageMenuSheet';
 import AsyncFsImage from '@/os/components/AsyncFsImage';
-import type { Attachment, Message, SlackUser } from '../types';
+import type { Message, SlackUser } from '../types';
 
 const SLACKBOT_ID = 'u_slackbot';
 
@@ -40,19 +43,18 @@ const DmConversationPage: React.FC = () => {
   const toggleSaved = useSlackStore((s) => s.toggleSaved);
   const togglePinned = useSlackStore((s) => s.togglePinned);
   const toggleThreadMute = useSlackStore((s) => s.toggleThreadMute);
-  const setDraft = useSlackStore((s) => s.setDraft);
   const markRead = useSlackStore((s) => s.markRead);
   const markUnread = useSlackStore((s) => s.markUnread);
   const replyAsUser = useSlackStore((s) => s.replyAsUser);
   const showToast = useSlackStore((s) => s.showToast);
   const notImplemented = useSlackStore((s) => s.notImplemented);
 
-  const [text, setText] = useState(conv?.draft ?? '');
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
-  const [dividerTs, setDividerTs] = useState<number | null>(null);
+  const { text, setText, attachment, setAttachment, openFiles, commit, restoring } = useComposerDraft(conv);
+  const [dividerTs, setDividerTs] = usePageState<number | null>('dividerTs', null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (restoring.current) return;
     const c = useSlackStore.getState().conversations.find((x) => x.id === convId);
     setDividerTs(c?.hasUnread ? c.lastReadTs : null);
     markRead(convId);
@@ -68,14 +70,6 @@ const DmConversationPage: React.FC = () => {
     if (!sheet) bottomRef.current?.scrollIntoView({ block: 'end' });
   }, [messages.length, targetId, sheet]);
 
-  const textRef = useRef(text);
-  textRef.current = text;
-  useEffect(
-    () => () => {
-      if (convId) setDraft(convId, textRef.current);
-    },
-    [convId, setDraft],
-  );
 
   const timeline = useMemo(() => timelineOf(messages, convId), [messages, convId]);
   const target = messages.find((m) => m.id === targetId);
@@ -91,7 +85,7 @@ const DmConversationPage: React.FC = () => {
   const send = () => {
     const body = text.trim();
     if (!body && !attachment) return;
-    sendMessage(convId, body, { attachments: attachment ? [attachment] : [] });
+    commit(() => sendMessage(convId, body, { attachments: attachment ? [attachment] : [] }));
     setText('');
     setAttachment(null);
 
@@ -124,6 +118,7 @@ const DmConversationPage: React.FC = () => {
         : {};
 
   const bindsOf = (m: Message) => ({
+    attachment: (index: number) => bindTap('slack.channel.openimage', { params: { messageId: m.id, index } }),
     longPress: bindLongPress('slack.dm.openmessagemenu', {
       params: { convId, msg: m.id },
     }),
@@ -205,10 +200,11 @@ const DmConversationPage: React.FC = () => {
         <div ref={bottomRef} />
       </div>
 
-      <div data-keep-keyboard="true" className="flex-shrink-0 border-t border-[#EAEAEA] px-3 py-2">
+      <div data-keep-keyboard="true" className="flex-shrink-0 border-t border-[#EAEAEA] px-3 py-2"
+        onMouseDownCapture={e => { if ((e.target as Element).closest('button')) e.preventDefault(); }}>
         {attachment && (
           <div className="mb-2 flex items-center gap-2 rounded-xl bg-[#F3F3F3] px-2 py-2">
-            {attachment.uri?.startsWith('/') ? (
+            {attachment.kind === 'file' ? <FileBadge file={attachment} /> : attachment.uri?.startsWith('/') ? (
               <AsyncFsImage
                 path={attachment.uri}
                 alt={attachment.name ?? ''}
@@ -241,22 +237,7 @@ const DmConversationPage: React.FC = () => {
         )}
         <div className="flex items-end gap-2">
           <button
-            {...action('slack.dm.attach.toast', () => {
-              void pickImages({ multiple: false, maxSelect: 1 }).then((r) => {
-                if (r.cancelled || !r.selected.length) return;
-                const selected = r.selected[0];
-                setAttachment({
-                  kind: 'image',
-                  name: selected.name,
-                  uri: selected.path || selected.uri,
-                  color: '#DDDDDD',
-                  ratio:
-                    selected.width && selected.height
-                      ? selected.width / selected.height
-                      : 1.5,
-                });
-              });
-            })}
+            {...action('slack.dm.attach.toast', openFiles)}
             aria-label="attach"
             className="flex h-9 w-9 items-center justify-center rounded-full border-none bg-[#F3F3F3]"
             style={{ color: NEUTRAL.textPrimary }}
@@ -287,6 +268,7 @@ const DmConversationPage: React.FC = () => {
         </div>
       </div>
 
+      {sheet === 'localFiles' && <LocalFiles onPick={setAttachment} close={() => back()} />}
       {sheet === 'messageMenu' && target && (
         <MessageMenuSheet
           mine={target.userId === ME}

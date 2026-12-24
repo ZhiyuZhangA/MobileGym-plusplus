@@ -1,21 +1,19 @@
+import { useSearchMemory } from '../hooks/useSearchMemory';
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useCtripStore } from '../state';
 import { useCtripGestures } from '../hooks/useCtripGestures';
 import { useCtripStrings } from '../hooks/useCtripStrings';
 import { TopBar, Price } from '../components/ui';
-import { flightPriceOn } from '../utils/flightAvailability';
+import { flightAddons, flightPriceOn } from '../utils/flightAvailability';
 import { systemMonthDay } from '../utils/travelDate';
 
 /** 航班详情(spec flight.detail)。票价方案「订」→booking;金牌延误服务增值选购。 */
 
 export default function FlightDetailPage() {
   const s = useCtripStrings();
-  const ADDONS = [
-    { id: 'none', label: s.t('不购买增值服务'), price: 0 },
-    { id: 'delay', label: s.t('金牌延误服务'), price: 40, desc: s.t('延误30分钟起赔付') },
-    { id: 'combo', label: s.t('延误+行李组合'), price: 68, desc: s.t('延误+行李丢失赔付') },
-  ];
+  const ADDONS = flightAddons;
   const { no = '' } = useParams();
   const [sp] = useSearchParams();
   const { bindTap } = useCtripGestures();
@@ -26,7 +24,8 @@ export default function FlightDetailPage() {
   const to = sp.get('to') || flight?.to || '北京';
   const listQuery = new URLSearchParams({ from, to, date });
   if (sp.get('direct')) listQuery.set('direct', sp.get('direct')!);
-  const [addon, setAddon] = React.useState('none');
+  const [addon, setAddon] = usePageState('addon', sp.get('addon') || 'none');
+  useSearchMemory({addon});
   if (!flight) {
     return (
       <div className="flex flex-col h-full bg-[#F5F6F8]">
@@ -73,12 +72,12 @@ export default function FlightDetailPage() {
         {/* 票价方案 */}
         <div className="bg-white mt-2 px-4 py-3">
           <div className="text-[15px] font-semibold mb-2">{s.t('选择票价')}</div>
-          {[{ n: s.t('经济舱 特价'), p: flightPriceOn(flight, date), tag: s.t('不可改签·退票收费') }, { n: s.t('经济舱 灵活'), p: flightPriceOn(flight, date) + 320, tag: s.t('免费改签1次') }].map((plan) => (
+          {[{ n: s.t('经济舱 特价'), p: flightPriceOn(flight, date), tag: s.t('不可改签·可申请退票') }, { n: s.t('经济舱 灵活'), p: flightPriceOn(flight, date) + 320, tag: s.t('灵活票价·可改签') }].map((plan, i) => (
             <div key={plan.n} className="flex items-center justify-between py-3 border-b border-[#F5F5F5]">
               <div><div className="text-[14px] text-[#222222]">{plan.n}</div><div className="text-[11px] text-[#999999]">{plan.tag}</div></div>
               <div className="flex items-center gap-3">
                 <Price value={plan.p} size="m" />
-                <button {...bindTap('flightDetail.toBooking', { params: { no: flight.id } })} className="text-[13px] text-white bg-gradient-to-r from-[#FF9F45] to-[#FF6A2C] rounded-full px-5 py-1.5 border-none cursor-pointer">订</button>
+                <button {...bindTap('flightDetail.toBooking', { params: { no: flight.id, fare:i?'flex':'basic', addon } })} className="text-[13px] text-white bg-gradient-to-r from-[#FF9F45] to-[#FF6A2C] rounded-full px-5 py-1.5 border-none cursor-pointer">订</button>
               </div>
             </div>
           ))}

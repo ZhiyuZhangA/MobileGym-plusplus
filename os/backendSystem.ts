@@ -1,11 +1,12 @@
 import { callBackend, writeBackend } from './backendClient';
 import * as TimeService from './TimeService';
 import type { ClipboardItem, ClipboardService } from './ClipboardService';
+import type { SmsProviderState } from './providers/SmsProvider';
 import type { ActivityResult, IntentPayload } from './types/manifest';
 
 type Clock = { timestamp: number; timezone: string; flowing: boolean; speed: number };
 export type Screenshot = { id: string; timestamp: number; source: string; image: string };
-type SystemState = { screenshots?: Screenshot[]; clock?: Clock; clipboard: ClipboardItem | null; activity_result: object | null; id_counters?: Record<string, number> };
+type SystemState = { sms?: SmsProviderState | null; sim_numbers?: string[] | null; screenshots?: Screenshot[]; clock?: Clock; clipboard: ClipboardItem | null; activity_result: object | null; id_counters?: Record<string, number> };
 let localShots: Screenshot[] = [];
 export function screenshots() { return system?.screenshots ?? localShots; }
 export function saveScreenshot(shot: Screenshot) {
@@ -16,6 +17,8 @@ export function saveScreenshot(shot: Screenshot) {
 }
 let system: SystemState | undefined;
 let restoring = false;
+
+export function snapshotSimNumbers() { return system?.sim_numbers; }
 
 export function supportsPosition() { return system?.clock != null; }
 
@@ -49,6 +52,16 @@ export async function restoreSystem(clipboard: typeof ClipboardService) {
     restoring = true;
     const { timestamp, timezone, speed } = system.clock;
     TimeService.initTimeService({mode: 'simulated', simulatedTime: timestamp, timezone, speed, flowing: false});
+  }
+  // Legacy servers only. Current phones keep the inbox in apps.sms.
+  if ('sms' in system) {
+    const { defaultSmsState, useSmsProviderStore } = await import('./providers/SmsProvider');
+    useSmsProviderStore.setState(system.sms ?? structuredClone(defaultSmsState));
+    useSmsProviderStore.subscribe(sms => {
+      if (!system) return;
+      system = { ...system, sms };
+      writeBackend('system', system);
+    });
   }
   clipboard.restore(system.clipboard);
   clipboard.subscribe(({ current }) => {

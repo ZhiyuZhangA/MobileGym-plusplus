@@ -4,17 +4,16 @@ import type { AppLocale } from '../i18n/locales';
 
 /** Slack 消息时间是 12 小时制：中文「2:16 下午」，英文「2:16 PM」 */
 export function formatTime(ts: number, locale: AppLocale = 'zh'): string {
-  const d = TimeService.fromTimestamp(ts);
-  const h24 = d.getHours();
+  const { hour: h24, minute } = TimeService.calendarParts(ts);
   const h = h24 % 12 === 0 ? 12 : h24 % 12;
-  const mm = d.getMinutes().toString().padStart(2, '0');
+  const mm = minute.toString().padStart(2, '0');
   if (locale === 'en') return `${h}:${mm} ${h24 < 12 ? 'AM' : 'PM'}`;
   return `${h}:${mm} ${h24 < 12 ? '上午' : '下午'}`;
 }
 
 function startOfDay(ts: number): number {
-  const d = TimeService.fromTimestamp(ts);
-  return TimeService.fromLocalParts(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const { year, month, day } = TimeService.calendarParts(ts);
+  return Date.UTC(year, month - 1, day);
 }
 
 /** 会话内的日期分隔条：今天 / 昨天 / 8月2日（英文 Today / Yesterday / Aug 2） */

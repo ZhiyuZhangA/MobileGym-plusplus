@@ -84,7 +84,7 @@ export default function SearchResultPage() {
             <IcSearch size={16} className="text-[#999999]" />
           </button>
           <input
-            {...bindTap({ kind: 'action', id: 'search.input.value' }, { params: { value: q } })}
+            data-action="search.input.value" data-action-type="input" data-action-params={JSON.stringify({value:q})}
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}

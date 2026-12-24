@@ -43,6 +43,11 @@ export interface Reaction {
 
 /** 消息附件：图片 / 文件 / 链接预览 */
 export interface Attachment {
+  path?: string;
+  bytes?: number;
+  mimeType?: string;
+  asset?: string | null;
+  content?: string | null;
   kind: 'image' | 'file' | 'link';
   /** 文件名或图片标题 */
   name?: string;
@@ -140,6 +145,7 @@ export interface Conversation {
   createdTs: number;
   /** 未发送的输入框内容，同时出现在「草稿」页 */
   draft: string;
+  draftAttachment?: Attachment | null;
   /** 最近活动时间，主页按时间排序时用 */
   lastActivityTs: number;
 }
@@ -264,7 +270,7 @@ export interface AppActions {
   forwardMessage: (messageId: string, targetConvId: string, note: string) => void;
 
   /** 会话 */
-  setDraft: (convId: string, text: string) => void;
+  setDraft: (convId: string, text: string, attachment?: Attachment | null) => void;
   clearDraft: (convId: string) => void;
   markRead: (convId: string) => void;
   markUnread: (convId: string, fromTs: number) => void;

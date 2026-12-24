@@ -1,3 +1,4 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useCtripStore } from '../state';
 import { useCtripGestures } from '../hooks/useCtripGestures';
@@ -44,7 +45,7 @@ export default function HotelCityPickerPage() {
   const setHotelCity = useCtripStore((st) => st.setHotelCity);
   const hotels = useCtripStore((st) => st.hotels);
   const citiesWithHotels = React.useMemo(() => new Set(hotels.map((h) => h.city)), [hotels]);
-  const [q, setQ] = React.useState('');
+  const [q, setQ] = usePageState('query', '');
 
   /** onTrigger 会短路 execute：只回写城市并返回搜索页，不直接进列表。 */
   const select = (name: string) => {
@@ -53,7 +54,7 @@ export default function HotelCityPickerPage() {
       params: { city },
       onTrigger: () => {
         setHotelCity(city);
-        go('cityPicker.select', { city });
+        go('cityPicker.select', { city },{popTo:'/hotel/search',mode:'replace'});
       },
     });
   };
@@ -82,7 +83,7 @@ export default function HotelCityPickerPage() {
         <div className="flex items-center bg-[#F2F4F7] rounded-full h-9 px-3 gap-2">
           <IcSearch size={16} className="text-[#999999]" />
           <input
-            {...bindTap({ kind: 'action', id: 'cityPicker.input.value' }, { params: { value: q } })}
+            data-action="cityPicker.input.value" data-action-type="input" data-action-params={JSON.stringify({value:q})}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={s.t('搜索国内城市/区域')}

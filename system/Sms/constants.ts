@@ -57,6 +57,10 @@ export const MAIN_SETTINGS: SettingsCategory[] = [
     ],
   },
   {
+    title: '其他',
+    items: [{ key:'advanced',title:'高级设置',targetPage:'/settings/advanced' }],
+  },
+  {
     title: '显示',
     items: [
       {
@@ -100,9 +104,9 @@ export const ADVANCED_SETTINGS: SettingsCategory[] = [
   {
     title: '彩信',
     items: [
-      { key: 'mms_read_report', title: '彩信已读报告', targetPage: '/settings/mms-read-report' },
-      { key: 'auto_download_mms', title: '自动下载彩信', targetPage: '/settings/mms-download' },
-      { key: 'roaming_download', title: '漫游时自动下载', targetPage: '/settings/roaming' },
+      { key: 'mms_read_report', title: '彩信已读报告' },
+      { key: 'auto_download_mms', title: '自动下载彩信' },
+      { key: 'roaming_download', title: '漫游时自动下载' },
     ],
   },
   {

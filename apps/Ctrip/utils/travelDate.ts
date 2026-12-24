@@ -1,8 +1,8 @@
 import * as TimeService from '@/os/TimeService';
 
 export function startOfSystemDay(): Date {
-  const now = TimeService.getDate();
-  return TimeService.fromLocalParts(now.getFullYear(), now.getMonth(), now.getDate());
+  const {year, month, day} = TimeService.calendarParts();
+  return TimeService.fromLocalParts(year, month - 1, day);
 }
 
 export function addSystemDays(days: number, base = startOfSystemDay()): Date {
@@ -21,4 +21,19 @@ export function systemMonthDay(offsetDays = 0): string {
 
 export function daysInMonth(date = startOfSystemDay()): number {
   return TimeService.fromLocalParts(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+}
+
+// Search dates use MM-DD, confirmed orders also store the year at booking time.
+export function dateFromMonthDay(value: string) {
+  const [m,d] = value.split('-').map(Number);
+  const today = startOfSystemDay();
+  const year = today.getFullYear() + (value < formatMonthDay(today) ? 1 : 0);
+  return TimeService.fromLocalParts(year,m-1,d);
+}
+export function travelDate(value: string) {
+  return dateFromMonthDay(value).getFullYear()+'-'+value;
+}
+export function monthStart(offset:number) {
+  const today = startOfSystemDay();
+  return TimeService.fromLocalParts(today.getFullYear(),today.getMonth()+offset,1);
 }

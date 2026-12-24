@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React from 'react';
 import { IcNavForward } from '../res/icons';
 import { isToggle } from '../types';
@@ -35,6 +36,7 @@ export const SettingsItem: React.FC<SettingsItemProps> = ({
     showDivider = true,
 }) => {
     const { go } = useSmsGestures();
+    const navigate = useNavigate();
 
     const handleClick = () => {
         if (!isToggle(item) && item.targetPage) {
@@ -51,7 +53,7 @@ export const SettingsItem: React.FC<SettingsItemProps> = ({
                 return;
             }
             if (item.targetPage.startsWith('/settings/')) {
-                go('settings.placeholder.open');
+                navigate(item.targetPage);
                 return;
             }
         }

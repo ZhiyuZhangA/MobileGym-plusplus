@@ -1,5 +1,6 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
-import { useCtripStore } from '../state';
+import { maskIdCard, useCtripStore } from '../state';
 import { useCtripGestures } from '../hooks/useCtripGestures';
 import { useCtripStrings } from '../hooks/useCtripStrings';
 import { TopBar, BottomSheet, usePanel, useToast } from '../components/ui';
@@ -16,11 +17,11 @@ export default function MineTravelersPage() {
   const addTraveler = useCtripStore((st) => st.addTraveler);
   const updateTraveler = useCtripStore((st) => st.updateTraveler);
   const removeTraveler = useCtripStore((st) => st.removeTraveler);
-  const [tab, setTab] = React.useState<'traveler' | 'contact'>('traveler');
-  const [editId, setEditId] = React.useState<string | null>(null);
-  const [name, setName] = React.useState('');
-  const [idCard, setIdCard] = React.useState('');
-  const [phone, setPhone] = React.useState('');
+  const [tab, setTab] = usePageState<'traveler' | 'contact'>('tab', 'traveler');
+  const [editId, setEditId] = usePageState<string | null>('editId', null);
+  const [name, setName] = usePageState('name', '');
+  const [idCard, setIdCard] = usePageState('document', '');
+  const [phone, setPhone] = usePageState('phone', '');
 
   const openAdd = () => {
     setEditId(null);
@@ -37,6 +38,9 @@ export default function MineTravelersPage() {
 
   const submit = () => {
     if (!name.trim()) { showToast(s.t('请填写姓名')); return; }
+    if (!/^\d{17}[\dX]$/i.test(idCard.trim())) { showToast('请填写18位身份证号'); return; }
+    if (phone && !/^1\d{10}$/.test(phone)) {showToast('请填写11位手机号'); return;}
+    if (travelers.some(p=>p.id!==editId && p.idCard.toUpperCase()===idCard.trim().toUpperCase())) {showToast('该证件已存在');return;}
     if (editId) updateTraveler(editId, name, idCard, phone);
     else addTraveler(name, idCard, phone);
     setName(''); setIdCard(''); setPhone(''); setEditId(null);
@@ -63,7 +67,7 @@ export default function MineTravelersPage() {
                 <button onClick={() => removeTraveler(t.id)} className="text-[13px] text-[#FF3B5C] bg-transparent border-none cursor-pointer">删除</button>
               </div>
             </div>
-            <div className="text-[12px] text-[#999999] mt-1">身份证 {t.idCard}</div>
+            <div className="text-[12px] text-[#999999] mt-1">身份证 {maskIdCard(t.idCard)}</div>
             <div className="text-[12px] text-[#999999] mt-0.5">手机 {t.phone}</div>
           </div>
         )) : contacts.map((c) => (
@@ -94,7 +98,7 @@ export default function MineTravelersPage() {
             <Field label={s.t('姓名')}><input value={name} onChange={(e) => setName(e.target.value)} placeholder={s.t('请输入真实姓名')} className="text-right text-[14px] bg-transparent border-none outline-none flex-1" /></Field>
             <Field label={s.t('证件号')}><input value={idCard} onChange={(e) => setIdCard(e.target.value)} placeholder={s.t('身份证号')} className="text-right text-[14px] bg-transparent border-none outline-none flex-1" /></Field>
             <Field label={s.t('手机号')}><input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={s.t('选填')} className="text-right text-[14px] bg-transparent border-none outline-none flex-1" /></Field>
-            <button onClick={submit} className="w-full mt-3 py-3 rounded-full bg-[#0086F6] text-white text-[15px] border-none cursor-pointer">{s.t('保存')}</button>
+            <button data-keep-keyboard onPointerDown={e=>e.preventDefault()} onClick={submit} className="w-full mt-3 py-3 rounded-full bg-[#0086F6] text-white text-[15px] border-none cursor-pointer">{s.t('保存')}</button>
           </div>
         </BottomSheet>
       )}

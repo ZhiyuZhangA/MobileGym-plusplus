@@ -1,3 +1,4 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useCtripStore } from '../state';
@@ -26,8 +27,8 @@ export default function HotelDetailPage() {
   const hotels = useCtripStore((s) => s.hotels);
   const favorites = useCtripStore((s) => s.favoriteHotels);
   const toggleFav = useCtripStore((s) => s.toggleHotelFavorite);
-  const [tab, setTab] = React.useState('cover');
-  const [galleryIdx, setGalleryIdx] = React.useState(0);
+  const [tab, setTab] = usePageState('tab', 'cover');
+  const [galleryIdx, setGalleryIdx] = usePageState('galleryIdx', 0);
 
   const hotel = hotels.find((h) => h.id === id);
   const source = sp.get('source') || '';

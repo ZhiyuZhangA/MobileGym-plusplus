@@ -69,7 +69,7 @@ export interface RedBookActions {
   addNote: (note: Pick<Note, 'title' | 'content' | 'images' | 'tags' | 'visibility' | 'audienceIds' | 'category'>) => void;
   updateOwnNote: (id: string, patch: Partial<Pick<Note, 'title' | 'content' | 'images' | 'tags' | 'visibility' | 'audienceIds'>>) => void;
   deleteOwnNote: (id: string) => void;
-  sendMessage: (toUserId: string, content: string) => void;
+  sendMessage: (toUserId: string, content: string, noteId?: string) => void;
   logout: () => void;
   updateUser: (updates: RedBookUserUpdates) => void;
   markNotificationsAsRead: (type?: Notification['type']) => void;
@@ -274,7 +274,7 @@ export const useRedBookStore = createAppStoreWithActions<RedBookStoreState, RedB
     },
 
     // ── Chat ───────────────────────────────────────────────────
-    sendMessage: (toUserId, content) => {
+    sendMessage: (toUserId, content, noteId) => {
       const s = get();
       const chats = [...s.chats];
       const chatIndex = chats.findIndex(c => c.userId === toUserId);
@@ -284,7 +284,7 @@ export const useRedBookStore = createAppStoreWithActions<RedBookStoreState, RedB
         senderId: s.user.id,
         content,
         timestamp: nowTs,
-        type: 'text',
+        ...(noteId ? { type: 'note' as const, noteId } : { type: 'text' as const }),
       };
       if (chatIndex === -1) {
         const targetUser = resolveRedBookRuntimeUser(s.users, baseUsersById(), s.user, toUserId) || { name: 'User ' + toUserId, avatar: '' };

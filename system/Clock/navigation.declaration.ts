@@ -72,7 +72,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: 'tab.stopwatch',
-      from: ['/alarm', '/world', '/stopwatch', '/timer'],
+      from: ['/', '/alarm', '/world', '/stopwatch', '/timer'],
       to: '/stopwatch',
       search: {},
       searchParams: {},
@@ -83,7 +83,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: 'tab.timer',
-      from: ['/alarm', '/world', '/stopwatch', '/timer'],
+      from: ['/', '/alarm', '/world', '/stopwatch', '/timer'],
       to: '/timer',
       search: {},
       searchParams: {},
@@ -94,7 +94,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: 'tab.alarm',
-      from: ['/alarm', '/world', '/stopwatch', '/timer'],
+      from: ['/', '/alarm', '/world', '/stopwatch', '/timer'],
       to: '/alarm',
       search: {},
       searchParams: {},

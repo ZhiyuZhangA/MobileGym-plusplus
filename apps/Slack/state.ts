@@ -317,7 +317,8 @@ export const useSlackStore = createAppStoreWithActions<FullState, AppActions>(
           messages,
           conversations: s.conversations.map((c) =>
             c.id === convId
-              ? recomputeUnread({ ...c, lastReadTs: now, draft: '', lastActivityTs: now }, messages, s.settings)
+              ? recomputeUnread({ ...c, lastReadTs: now, lastActivityTs: now,
+                ...(threadParentId ? {} : { draft: '', draftAttachment: undefined }) }, messages, s.settings)
               : c,
           ),
         };
@@ -468,14 +469,14 @@ export const useSlackStore = createAppStoreWithActions<FullState, AppActions>(
         };
       }),
 
-    setDraft: (convId, text) =>
+    setDraft: (convId, text, attachment) =>
       set((s) => ({
-        conversations: s.conversations.map((c) => (c.id === convId ? { ...c, draft: text } : c)),
+        conversations: s.conversations.map((c) => (c.id === convId ? { ...c, draft: text, draftAttachment: attachment ?? undefined } : c)),
       })),
 
     clearDraft: (convId) =>
       set((s) => ({
-        conversations: s.conversations.map((c) => (c.id === convId ? { ...c, draft: '' } : c)),
+        conversations: s.conversations.map((c) => (c.id === convId ? { ...c, draft: '', draftAttachment: undefined } : c)),
       })),
 
     markRead: (convId) =>
@@ -840,7 +841,7 @@ export const useSlackStore = createAppStoreWithActions<FullState, AppActions>(
     deleteSelectedDrafts: () =>
       set((s) => ({
         conversations: s.conversations.map((c) =>
-          s._temp.draftSelection.includes(c.id) ? { ...c, draft: '' } : c,
+          s._temp.draftSelection.includes(c.id) ? { ...c, draft: '', draftAttachment: undefined } : c,
         ),
         _temp: { ...s._temp, draftSelection: [] },
       })),

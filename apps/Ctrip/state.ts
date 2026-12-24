@@ -17,7 +17,7 @@ let seq = 0;
 const genId = (prefix: string) => `${prefix}_${TimeService.now()}_${seq++}`;
 
 /** 证件号掩码:保留前6后2,中间星号(出行人新增用)。 */
-function maskIdCard(raw: string): string {
+export function maskIdCard(raw: string): string {
   const s = raw.trim();
   if (s.length <= 8) return s;
   return s.slice(0, 6) + '*'.repeat(s.length - 8) + s.slice(-2);
@@ -105,40 +105,25 @@ export const useCtripStore = createAppStoreWithActions<CtripState, CtripActions>
     },
 
     // ---------- 下单 -> 收银台(四大品类共用,Q14) ----------
-    startBooking: (o) => {
-      set(() => ({ _pendingOrder: o }));
-    },
-    /** 收银台「支付」:支付宝回 OK 或本地银行卡确认。生成 upcoming 订单,清挂起态,返回新订单 id。 */
-    payPending: (method) => {
-      const pending = get()._pendingOrder;
-      if (!pending) return '';
-      const orderId = genId('o');
+    startBooking: ({ amount, date, ...booking }) => {
+      const id = crypto.randomUUID();
       const order: CtripOrder = {
-        id: orderId,
-        category: pending.category,
-        title: pending.title,
-        subtitle: pending.subtitle,
-        date: TimeService.getDate().toISOString().slice(0, 10),
-        status: 'upcoming',
-        statusText: pending.category === 'hotel' ? '待入住'
-          : pending.category === 'train' || pending.category === 'flight' ? '已出票'
-          : '待使用',
-        price: pending.amount,
-        image: pending.image,
-        payMethod: method,
+        ...booking, id, date: date ?? TimeService.getDate().toISOString().slice(0, 10),
+        status: 'unpaid', statusText: '待付款', price: amount,
+        deadline: TimeService.now() + 30 * 60_000,
       };
-      set((s) => ({
-        orders: [order, ...s.orders],
-        _pendingOrder: undefined,
-      }));
-      return orderId;
+      set(s => ({ orders: [order, ...s.orders], pendingId: id }));
+    },
+    resumePayment: (id) => {
+      if (get().orders.some(o => o.id === id && o.status === 'unpaid')) set(() => ({ pendingId: id }));
     },
 
     // ---------- 订单取消 / 退款(订单页「取消订单」「退票」复用) ----------
     cancelOrder: (id) => {
       set((s) => ({
+        pendingId: s.pendingId === id ? null : s.pendingId,
         orders: s.orders.map((o) => {
-          if (o.id !== id) return o;
+          if (o.id !== id || !['unpaid','upcoming'].includes(o.status)) return o;
           // 未付款 -> 已取消;已出行类 -> 已退款
           const next: CtripOrder['status'] = o.status === 'unpaid' ? 'cancelled' : 'refunded';
           return {
@@ -199,7 +184,7 @@ export const useCtripStore = createAppStoreWithActions<CtripState, CtripActions>
       const t: Traveler = {
         id: genId('tv'),
         name: nm,
-        idCard: maskIdCard(idCard),
+        idCard: idCard.trim(),
         phone: phone.trim(),
       };
       set((s) => ({ travelers: [...s.travelers, t] }));
@@ -211,7 +196,7 @@ export const useCtripStore = createAppStoreWithActions<CtripState, CtripActions>
         travelers: s.travelers.map((t) => (t.id === id ? {
           ...t,
           name: nm,
-          idCard: idCard.includes('*') ? idCard : maskIdCard(idCard),
+          idCard: idCard.trim(),
           phone: phone.trim(),
         } : t)),
       }));
@@ -266,7 +251,7 @@ export const useCtripStore = createAppStoreWithActions<CtripState, CtripActions>
       for (const [k, v] of Object.entries(state)) {
         // 函数(actions)与 volatile 临时态不持久化
         if (typeof v === 'function') continue;
-        if (k === '_pendingOrder' || k === '_csLog') continue;
+        if (k === '_csLog') continue;
         result[k] = v;
       }
       return result as Partial<CtripState>;

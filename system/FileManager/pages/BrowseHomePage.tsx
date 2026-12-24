@@ -1,3 +1,4 @@
+import { useSavedSet } from '../backend';
 /**
  * Browse Home Page
  * 
@@ -41,7 +42,7 @@ export const BrowseHomePage: React.FC = () => {
   const transferDialog = searchParams.get('transferDialog');
 
   // Selection state (local state, like WechatReading)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedIds, setSelectedIds] = useSavedSet('selectedIds');
 
   const isLongPress = useRef(false);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -213,7 +214,7 @@ export const BrowseHomePage: React.FC = () => {
   const doRename = async (newName: string) => {
     if (!modalTargetItem) return;
     const parentPath = modalTargetItem.path.substring(0, modalTargetItem.path.lastIndexOf('/'));
-    const result = await FileSystem.moveNode(modalTargetItem.path, `${parentPath}/${newName}`);
+    const result = await FileSystem.moveNode(modalTargetItem.path, `${parentPath}/${newName}`, true);
     if (result) { showToast(s.toast_rename_success); }
     else showToast(s.toast_rename_failed);
     closeModal();

@@ -1,3 +1,4 @@
+import { AddBankCardPage } from './AddBankCardPage';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { usePageState } from '@/os/hooks/usePageState';
@@ -25,15 +26,17 @@ export const RechargePage: React.FC = () => {
   const amountInputRef = useRef<HTMLInputElement>(null);
   const [isAmountInputActive, setIsAmountInputActive] = useState(false);
   const [moreExpanded, setMoreExpanded] = useState(false);
-  const [cardSelectorOpen, setCardSelectorOpen] = useState(false);
+  const [cardSelectorOpen, setCardSelectorOpen] = usePageState('cardSelectorOpen', false);
   const getBankName = React.useCallback((name: string) => localizeBankName(name, isEnglish), [isEnglish]);
 
+  const [binding, setBinding] = usePageState('binding', false);
   const modal = searchParams.get('modal');
   const multiOpen = modal === 'multi' || modal === 'multiPay';
   const isPasswordVisible = modal === 'password';
   const isMultiPayVisible = modal === 'multiPay';
 
   useEffect(() => {
+    if (binding || modal || cardSelectorOpen) return;
     const t = setTimeout(() => setIsAmountInputActive(true), 120);
     return () => clearTimeout(t);
   }, []);
@@ -46,8 +49,8 @@ export const RechargePage: React.FC = () => {
     amountInputRef.current?.blur();
   }, [isAmountInputActive]);
 
-  const boundCards = bankCards.filter(c => c.bound);
-  const [selectedCard, setSelectedCard] = usePageState<typeof bankCards[number] | null>('selectedCard', boundCards[0] || bankCards[0] || null);
+  const boundCards = React.useMemo(() => bankCards.filter(c => c.bound), [bankCards]);
+  const [selectedCard, setSelectedCard] = usePageState<typeof bankCards[number] | null>('selectedCard', boundCards[0] || null);
   const activeCard = boundCards.find(card => card.id === selectedCard?.id);
   const insufficient = !!activeCard && Number(amount) > activeCard.available;
 
@@ -63,7 +66,7 @@ export const RechargePage: React.FC = () => {
   const handleRecharge = () => {
     if (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || insufficient) return;
     if (!activeCard) {
-      go('balance.bankCards.open');
+      setBinding(true);
       return;
     }
     go('rechargePassword.open');
@@ -88,7 +91,7 @@ export const RechargePage: React.FC = () => {
   };
 
   const goAddCard = () => {
-    go('bankCards.add.open', { returnTo: '/balance/recharge?modal=multi' });
+    setBinding(true);
   };
 
   const onMultiSubmit = (rows: MultiRechargeRow[]) => {
@@ -148,6 +151,10 @@ export const RechargePage: React.FC = () => {
 
   return (
     <div className="bg-app-bg h-full flex flex-col pt-10 overflow-hidden">
+      {binding && <AddBankCardPage close={card => {
+        setBinding(false);
+        if (card && !multiOpen) setSelectedCard(card);
+      }} />}
       <div className="bg-app-surface px-4 py-3 flex items-center justify-between flex-shrink-0">
         <button {...bindBack<HTMLButtonElement>()}><IcNavBack size={24} /></button>
         <span className="text-lg font-medium">{s.recharge_page_title}</span>
@@ -318,7 +325,7 @@ export const RechargePage: React.FC = () => {
 
               <button
                 className="w-full flex items-center px-4 py-4 active:bg-gray-50"
-                onClick={() => { setCardSelectorOpen(false); go('bankCards.add.open', { returnTo: '/balance/recharge' }); }}
+                onClick={() => { setCardSelectorOpen(false); setBinding(true); }}
               >
                 <div className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 mr-3">
                   <IcCard size={20} className="text-gray-500" />

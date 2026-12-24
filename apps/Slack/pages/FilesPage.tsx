@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useSlackGestures } from '../hooks/useSlackGestures';
 import { useI18n } from '../i18n';
 import { useSlackStore, ME } from '../state';
@@ -27,7 +27,8 @@ const FilesPage: React.FC = () => {
       messages
         .filter((m) => !m.deleted && m.attachments.length > 0)
         .flatMap((m) =>
-          m.attachments.map((a) => ({
+          m.attachments.map((a, index) => ({
+            index,
             ...a,
             convId: m.convId,
             ts: m.ts,
@@ -57,8 +58,17 @@ const FilesPage: React.FC = () => {
     color: on ? '#FFFFFF' : NEUTRAL.textPrimary,
   });
 
-  const openFileBind = (convId: string) =>
-    bindTap('slack.files.openconversation', { params: { convId } });
+  const navigate = useNavigate();
+  const conversations = useSlackStore(s => s.conversations);
+  const openFileBind = (item: typeof items[number]) => item.kind !== 'link'
+    ? bindTap('slack.channel.openimage', { params: { messageId: item.mid, index: item.index } })
+    : action('slack.files.openconversation', () => {
+      const channel = conversations.find(c => c.id === item.convId)?.kind === 'channel';
+      const parent = messages.find(m => m.id === item.mid)?.threadParentId;
+      const route = parent ? '/channel/' + item.convId + '/thread/' + parent :
+        (channel ? '/channel/' : '/dm/') + item.convId;
+      navigate(route + '?msg=' + encodeURIComponent(item.mid));
+    });
 
   return (
     <div className="flex h-full flex-col bg-white">
@@ -112,8 +122,8 @@ const FilesPage: React.FC = () => {
         ) : (
           items.map((a) => (
             <button
-              key={`${a.mid}-${a.name ?? a.url}`}
-              {...openFileBind(a.convId)}
+              key={`${a.mid}-${a.index}`}
+              {...openFileBind(a)}
               className="flex w-full items-center gap-3 border-none bg-transparent px-4 py-3 text-left"
             >
               <span

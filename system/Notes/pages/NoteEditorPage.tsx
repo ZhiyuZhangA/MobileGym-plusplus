@@ -1,3 +1,5 @@
+import { usePageState } from '@/os/hooks/usePageState';
+import { notesDrafts } from '../backend';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
@@ -91,20 +93,17 @@ export const NoteEditorPage: React.FC = () => {
     [id, isNew, notes],
   );
 
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
-  const [folderId, setFolderId] = useState<string>('unfiled');
-  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [reminderOpen, setReminderOpen] = useState(false);
+  const scope = ['notes', id || 'new'];
+  const [title, setTitle] = notesDrafts.useDraftField(scope, 'title', existing?.title ?? '');
+  const [content, setContent] = notesDrafts.useDraftField(scope, 'content', existing?.content ?? '');
+  const [folderId, setFolderId] = notesDrafts.useDraftField(scope, 'folderId', existing?.folderId ?? 'unfiled');
+  const [folderPickerOpen, setFolderPickerOpen] = usePageState('folderPickerOpen', false);
+  const [menuOpen, setMenuOpen] = usePageState('menuOpen', false);
+  const [reminderOpen, setReminderOpen] = usePageState('reminderOpen', false);
 
   const [toast, setToast] = useState({ message: '', visible: false });
   const toastTimerRef = useRef<number | null>(null);
   const saveTimerRef = useRef<number | null>(null);
-  const isFirstLoadRef = useRef(true);
-  const initTimestampRef = useRef(0);
-  const loadedContentRef = useRef({ title: '', content: '', folderId: 'unfiled' });
-
   const isLocked = !!existing?.locked;
   const isTrashed = !!existing?.trashedAt;
   const isPrivate = !!existing?.isPrivate;
@@ -114,25 +113,6 @@ export const NoteEditorPage: React.FC = () => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast({ message: '', visible: false }), 1600);
   };
-
-  // Init from route
-  useEffect(() => {
-    if (isNew || !id) {
-      setTitle('');
-      setContent('');
-      setFolderId('unfiled');
-      isFirstLoadRef.current = true;
-      return;
-    }
-
-    if (!existing) return;
-    setTitle(existing.title ?? '');
-    setContent(existing.content ?? '');
-    setFolderId(existing.folderId ?? 'unfiled');
-    loadedContentRef.current = { title: existing.title ?? '', content: existing.content ?? '', folderId: existing.folderId ?? 'unfiled' };
-    isFirstLoadRef.current = true;
-    initTimestampRef.current = TimeService.realNow();
-  }, [existing, id, isNew]);
 
   // 新建笔记页：进入后默认聚焦内容区并弹出键盘
   useEffect(() => {
@@ -157,21 +137,7 @@ export const NoteEditorPage: React.FC = () => {
   useEffect(() => {
     if (!id) return;
     if (!isNew && isTrashed) return;
-    // 跳过初始化阶段的所有 setState 触发（title/content/folderId 分别触发）
-    if (isFirstLoadRef.current) {
-      isFirstLoadRef.current = false;
-      return;
-    }
-    if (TimeService.realNow() - initTimestampRef.current < 200) return;
-
-    // 只有内容实际变化时才保存（避免打开笔记就更新 updatedAt）
-    if (!isNew && existing) {
-      const loaded = loadedContentRef.current;
-      if (title === loaded.title && content === loaded.content && folderId === loaded.folderId) {
-        return;
-      }
-    }
-
+    if (!isNew && existing && title === existing.title && content === existing.content && folderId === existing.folderId) return;
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(() => {
       const t = title.trim();
@@ -179,13 +145,14 @@ export const NoteEditorPage: React.FC = () => {
 
       if (isNew) {
         if (!t && !c) return;
-        const created = addNote({ title, content, folderId });
-        navigateTo(`/note/${created.id}`, { replace: true });
+        let createdId = '';
+        notesDrafts.commitDraft(scope, () => { createdId = addNote({ title, content, folderId }).id; });
+        navigateTo(`/note/${createdId}`, { replace: true });
         return;
       }
 
       if (!existing) return;
-      updateNote(existing.id, { title, content, folderId });
+      notesDrafts.commitDraft(scope, () => updateNote(existing.id, { title, content, folderId }));
     }, NOTES_CONFIG.autoSaveDelayMs);
 
     return () => {
@@ -220,15 +187,15 @@ export const NoteEditorPage: React.FC = () => {
 
     if (isNew) {
       if (!t && !c) return;
-      addNote({ title, content, folderId });
+      notesDrafts.commitDraft(scope, () => addNote({ title, content, folderId }));
       return;
     }
 
     if (!existing) return;
     // 只有内容实际变化时才保存
-    const loaded = loadedContentRef.current;
+    const loaded = existing;
     if (title === loaded.title && content === loaded.content && folderId === loaded.folderId) return;
-    updateNote(existing.id, { title, content, folderId });
+    notesDrafts.commitDraft(scope, () => updateNote(existing.id, { title, content, folderId }));
   };
 
   const handleDone = () => {

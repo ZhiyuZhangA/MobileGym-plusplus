@@ -1,3 +1,6 @@
+import { usePageState } from '@/os/hooks/usePageState';
+import { getPhoneId, backendWritten, callBackend } from '@/os/backendClient';
+import { refreshData } from '@/os/backend';
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { useCtripStore } from '../state';
@@ -14,7 +17,7 @@ export default function OrdersCancelPage() {
   const orders = useCtripStore((st) => st.orders);
   const cancelOrder = useCtripStore((st) => st.cancelOrder);
   const order = orders.find((o) => o.id === id);
-  const [reason, setReason] = React.useState('');
+  const [reason, setReason] = usePageState('reason', '');
 
   const GROUPS = React.useMemo(() => {
     const cat = order?.category || 'hotel';
@@ -46,13 +49,20 @@ export default function OrdersCancelPage() {
     ];
   }, [order?.category, s]);
 
-  const submit = () => {
+  const submit = async () => {
     if (!reason) { showToast(s.t('请选择取消原因')); return; }
-    cancelOrder(id);
+    if (order?.tradeNo && getPhoneId()) {
+      try {
+        await backendWritten();
+        const result = await callBackend('PUT','alipay/ctrip/refund',{orderId:id, reason});
+        await refreshData(['ctrip','alipay']);
+        if (result.error) {showToast('退款失败，请核对订单'); return;}
+      } catch {showToast('服务暂不可用，请核对账单'); return;}
+    } else cancelOrder(id);
     showToast(s.t('已提交取消申请'));
     // 退款完成后回到订单列表，而不是依赖浏览器历史。订单可能来自收银台
     // 的“查看订单”，直接 back 会把用户重新带回已经失效的收银台。
-    window.setTimeout(() => go('mine.toOrders', { state: 'refund' }), 800);
+    go('mine.toOrders', {}, {mode:'replace', popTo:'/orders'});
   };
 
   return (

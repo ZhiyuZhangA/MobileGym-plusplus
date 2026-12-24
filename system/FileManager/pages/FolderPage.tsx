@@ -1,3 +1,5 @@
+import { useSavedSet } from '../backend';
+import { usePageState } from '@/os/hooks/usePageState';
 /**
  * Folder Browser Page
  * 
@@ -45,7 +47,7 @@ export const FolderPage: React.FC = () => {
   const transferDialog = urlSearchParams.get('transferDialog');
   
   // Selection state (local state)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedIds, setSelectedIds] = useSavedSet('selectedIds');
 
   const isLongPress = useRef(false);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -105,7 +107,7 @@ export const FolderPage: React.FC = () => {
   const [items, setItems] = useState<FSNode[]>([]);
   const [scrollTop, setScrollTop] = useState(0);
   const [toast, setToast] = useState({ message: '', visible: false });
-  const [deleteTargetNodes, setDeleteTargetNodes] = useState<FSNode[]>([]);
+  const [deleteTargetNodes, setDeleteTargetNodes] = usePageState<FSNode[]>('deleteTargets', []);
   
   const showToast = (message: string) => {
     setToast({ message, visible: true });
@@ -239,7 +241,7 @@ export const FolderPage: React.FC = () => {
   const doRename = async (newName: string) => {
     if (!modalTargetItem) return;
     const parentPath = modalTargetItem.path.substring(0, modalTargetItem.path.lastIndexOf('/'));
-    const result = await FileSystem.moveNode(modalTargetItem.path, `${parentPath}/${newName}`);
+    const result = await FileSystem.moveNode(modalTargetItem.path, `${parentPath}/${newName}`, true);
     if (result) { showToast(s.toast_rename_success); refreshItems(); }
     else showToast(s.toast_rename_failed);
     closeModal();
@@ -260,7 +262,7 @@ export const FolderPage: React.FC = () => {
   const handleNewFolder = async (name: string) => {
     const folderPath = `${currentPath}/${name}`;
     if (FileSystem.exists(folderPath)) { showToast(s.toast_folder_exists); return; }
-    await FileSystem.createDirectory(folderPath);
+    await FileSystem.createDirectory(folderPath, true);
     showToast(s.toast_folder_created);
     closeModal();
     refreshItems();

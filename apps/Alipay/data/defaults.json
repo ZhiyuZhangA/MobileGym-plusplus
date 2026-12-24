@@ -80,6 +80,7 @@
     },
     {
       "id": "tr_today_2",
+      "recipientId": "6",
       "counterpartyName": "转账-正中(刘沐辰)",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1525134479668-1bee5c7c6845?auto=format&fit=crop&w=200&q=80",
       "delta": -200,
@@ -193,6 +194,7 @@
     },
     {
       "id": "tr_20260216_1",
+      "recipientId": "1",
       "counterpartyName": "转账-浩杰(李浩杰)",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=200&q=80",
       "delta": -520,
@@ -206,6 +208,7 @@
     },
     {
       "id": "tr_20260215_1",
+      "recipientId": "3",
       "counterpartyName": "转账-阿明(张明)",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=200&q=80",
       "delta": 520,
@@ -249,6 +252,7 @@
     },
     {
       "id": "tr_20260205_1",
+      "recipientId": "4",
       "counterpartyName": "转账-小丽(李丽)",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1544723795-3fb6469f5b39?auto=format&fit=crop&w=200&q=80",
       "delta": -88.8,
@@ -330,6 +334,7 @@
     },
     {
       "id": "tr_20260124_1",
+      "recipientId": "5",
       "counterpartyName": "转账-老王(王建国)",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=200&q=80",
       "delta": -300,
@@ -370,6 +375,7 @@
     },
     {
       "id": "tr_20260115_1",
+      "recipientId": "6",
       "counterpartyName": "转账-正中(刘沐辰)",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1525134479668-1bee5c7c6845?auto=format&fit=crop&w=200&q=80",
       "delta": -2500,
@@ -383,6 +389,7 @@
     },
     {
       "id": "tr_20260112_1",
+      "recipientId": "7",
       "counterpartyName": "转账-Hui(林若溪)",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=200&q=80",
       "delta": -0.01,
@@ -396,6 +403,7 @@
     },
     {
       "id": "tr_20260112_2",
+      "recipientId": "7",
       "counterpartyName": "转账-Hui",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=200&q=80",
       "delta": 2500,
@@ -436,6 +444,7 @@
     },
     {
       "id": "tr_20251205_1",
+      "recipientId": "2",
       "counterpartyName": "转账-锐(郭锐)",
       "counterpartyAvatar": "",
       "delta": -66,
@@ -488,6 +497,7 @@
     },
     {
       "id": "tr_20250916_1",
+      "recipientId": "1",
       "counterpartyName": "转账-浩杰(李浩杰)",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=200&q=80",
       "delta": -128.5,
@@ -501,6 +511,7 @@
     },
     {
       "id": "tr_20250802_1",
+      "recipientId": "8",
       "counterpartyName": "转账-于奶奶",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80",
       "delta": -100,
@@ -557,6 +568,7 @@
     },
     {
       "id": "tr_20260105_1",
+      "recipientId": "7",
       "counterpartyName": "转账-Hui",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=200&q=80",
       "delta": 1200,
@@ -597,6 +609,7 @@
     },
     {
       "id": "tr_20251020_1",
+      "recipientId": "10",
       "counterpartyName": "转账-小周(周小雨)",
       "counterpartyAvatar": "",
       "delta": -120,
@@ -636,6 +649,7 @@
     },
     {
       "id": "tr_20250715_1",
+      "recipientId": "11",
       "counterpartyName": "转账-老李(李国庆)",
       "counterpartyAvatar": "",
       "delta": -200,
@@ -703,6 +717,7 @@
     },
     {
       "id": "tr_20250214_1",
+      "recipientId": "4",
       "counterpartyName": "转账-小丽(李丽)",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1544723795-3fb6469f5b39?auto=format&fit=crop&w=200&q=80",
       "delta": -88.8,
@@ -801,6 +816,7 @@
     },
     {
       "id": "tr_20240808_1",
+      "recipientId": "9",
       "counterpartyName": "转账-阿强(张强)",
       "counterpartyAvatar": "",
       "delta": -300,
@@ -844,6 +860,7 @@
     },
     {
       "id": "tr_20240520_1",
+      "recipientId": "7",
       "counterpartyName": "转账-Hui",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=200&q=80",
       "delta": 300,
@@ -870,6 +887,7 @@
     },
     {
       "id": "tr_20240318_1",
+      "recipientId": "8",
       "counterpartyName": "转账-于奶奶",
       "counterpartyAvatar": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80",
       "delta": -200,
@@ -896,6 +914,7 @@
     },
     {
       "id": "tr_20240115_1",
+      "recipientId": "2",
       "counterpartyName": "转账-锐(郭锐)",
       "counterpartyAvatar": "",
       "delta": -120,
@@ -1184,7 +1203,7 @@
       { "id": "ch6_5", "senderId": "6", "type": "text", "content": "我到了，你下楼吗？", "timestamp": "-5h" }
     ],
     "conv_p_7": [
-      { "id": "ch7_1", "senderId": "self", "type": "transfer", "content": "[转账] 0.01 元", "timestamp": "-2d6h" },
+      { "id": "ch7_1", "billId": "tr_20260112_1", "senderId": "self", "type": "transfer", "content": "[转账] 0.01 元", "timestamp": "-2d6h" },
       { "id": "ch7_2", "senderId": "7", "type": "text", "content": "[转账]已收到 0.01 元", "timestamp": "-2d4h" }
     ],
     "conv_svc_sys": [
@@ -1204,7 +1223,7 @@
       { "id": "ch3_2", "senderId": "self", "type": "text", "content": "在加班", "timestamp": "-2d3h59m" },
       { "id": "ch3_3", "senderId": "3", "type": "text", "content": "哈哈老卷王", "timestamp": "-2d2h" },
       { "id": "ch3_4", "senderId": "3", "type": "text", "content": "对了上次的钱还你", "timestamp": "-2d17m" },
-      { "id": "ch3_5", "senderId": "3", "type": "transfer", "content": "[转账]给你转了 520 元", "timestamp": "-2d" }
+      { "id": "ch3_5", "billId": "tr_20260215_1", "senderId": "3", "type": "transfer", "content": "[转账]给你转了 520 元", "timestamp": "-2d" }
     ],
     "conv_p_17": [
       { "id": "ch17_1", "senderId": "self", "type": "text", "content": "文件发一下", "timestamp": "-2d10h" },
@@ -1559,14 +1578,14 @@
   ],
 
   "bankCards": [
-    { "id": "ccb_5495", "bankCode": "ccb", "bankName": "建设银行储蓄卡", "last4": "5445", "bound": true, "available": 5000 },
-    { "id": "abc_5507", "bankCode": "abc", "bankName": "农业银行储蓄卡", "last4": "5509", "bound": false, "available": 32000 },
-    { "id": "boc_2719", "bankCode": "boc", "bankName": "中国银行储蓄卡", "last4": "2718", "bound": false, "available": 18500 },
-    { "id": "icbc_2384", "bankCode": "icbc", "bankName": "工商银行储蓄卡", "last4": "2324", "bound": false, "available": 45000 },
-    { "id": "cmb_1107", "bankCode": "cmb", "bankName": "招商银行储蓄卡", "last4": "1157", "bound": false, "available": 12000 },
-    { "id": "ccb_8827", "bankCode": "ccb", "bankName": "建设银行储蓄卡", "last4": "8327", "bound": false, "available": 26000 },
-    { "id": "abc_0979", "bankCode": "abc", "bankName": "农业银行储蓄卡", "last4": "0679", "bound": false, "available": 8000 },
-    { "id": "pab_5981", "bankCode": "pab", "bankName": "平安银行储蓄卡", "last4": "5481", "bound": false, "available": 100000 }
+    { "id": "ccb_5495", "bankCode": "ccb", "bankName": "建设银行储蓄卡", "last4": "5445", "cardNumber": "9900000000005445", "reservedPhone": "13812348888", "holderName": "张三", "bound": true, "available": 5000 },
+    { "id": "abc_5507", "bankCode": "abc", "bankName": "农业银行储蓄卡", "last4": "5509", "cardNumber": "9900000000015509", "reservedPhone": "13812348888", "holderName": "张三", "bound": false, "available": 32000 },
+    { "id": "boc_2719", "bankCode": "boc", "bankName": "中国银行储蓄卡", "last4": "2718", "cardNumber": "9900000000022718", "reservedPhone": "13812348888", "holderName": "张三", "bound": false, "available": 18500 },
+    { "id": "icbc_2384", "bankCode": "icbc", "bankName": "工商银行储蓄卡", "last4": "2324", "cardNumber": "9900000000032324", "reservedPhone": "13812348888", "holderName": "张三", "bound": false, "available": 45000 },
+    { "id": "cmb_1107", "bankCode": "cmb", "bankName": "招商银行储蓄卡", "last4": "1157", "cardNumber": "9900000000041157", "reservedPhone": "13812348888", "holderName": "张三", "bound": false, "available": 12000 },
+    { "id": "ccb_8827", "bankCode": "ccb", "bankName": "建设银行储蓄卡", "last4": "8327", "cardNumber": "9900000000058327", "reservedPhone": "13812348888", "holderName": "张三", "bound": false, "available": 26000 },
+    { "id": "abc_0979", "bankCode": "abc", "bankName": "农业银行储蓄卡", "last4": "0679", "cardNumber": "9900000000060679", "reservedPhone": "13812348888", "holderName": "张三", "bound": false, "available": 8000 },
+    { "id": "pab_5981", "bankCode": "pab", "bankName": "平安银行储蓄卡", "last4": "5481", "cardNumber": "9900000000075481", "reservedPhone": "13812348888", "holderName": "张三", "bound": false, "available": 100000 }
   ],
 
   "rechargeCards": [

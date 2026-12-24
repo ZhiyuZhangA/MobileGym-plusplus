@@ -48,7 +48,7 @@ import {
   buildSimState,
 } from './simState';
 import { runAppDataLoaderModule } from './appDataLoaderReady';
-import { refreshData } from './backend';
+import { refreshData, processDueTasks } from './backend';
 import { BACKEND_URL, backendWritten, pendingPayment, stopBackendWrites } from './backendClient';
 import { pendingScreenshot } from './screenshot';
 import { getActivityRoute, pageRestored, flushSnapshot } from './backendPage';
@@ -762,6 +762,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         await pendingScreenshot();
         await paymentReturned.current;
         await flushSnapshot(captureClock);
+        if (captureClock) processDueTasks();
         await backendWritten();
       },
       preloadAllAppStores: async () => { /* no-op: eager loaded */ },

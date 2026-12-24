@@ -1,3 +1,4 @@
+import {getStore} from '../createAppStore';
 import ContentProvider from '../ContentProvider';
 import ContentResolver from '../ContentResolver';
 import { createOsStore } from '../createOsStore';
@@ -5,7 +6,7 @@ import { NotificationService } from '../NotificationService';
 import * as TimeService from '../TimeService';
 import { ensureContactsProviderRegistered } from './ContactsProvider';
 import type { ContentUri, ContentValues, Cursor } from '../types/content';
-import type { Conversation, Message } from '../../system/Sms/types';
+import type { Conversation, Message, SmsVerification } from '../../system/Sms/types';
 import smsDefaults from './defaults/sms.json';
 
 type MessagesByConversationId = Record<string, Message[]>;
@@ -23,14 +24,14 @@ const pickAvatarColor = () => {
   return palette[Math.floor(Math.random() * palette.length)];
 };
 
-const defaultState: SmsProviderState = {
+export const defaultSmsState: SmsProviderState = {
   conversations: structuredClone(smsDefaults.conversations) as Conversation[],
   messagesByConversationId: structuredClone(smsDefaults.messagesByConversationId) as MessagesByConversationId,
 };
 
 export const useSmsProviderStore = createOsStore<SmsProviderState>(
   'provider.sms',
-  defaultState,
+  defaultSmsState,
   {
     persistName: 'provider_sms',
     registerToServiceRegistry: false,
@@ -54,6 +55,7 @@ function updateConversationThread(
     const updatedConversation: Conversation = {
       ...conversation,
       timestamp: message.timestamp,
+      simSlot: message.isOutgoing ? (getStore('sms')?.getState().settings?.use_sim2 ? 2 : 1) : conversation.simSlot,
       isUnread: options.unread,
       messageCount: (conversation.messageCount ?? messages.length) + 1,
     };
@@ -67,7 +69,8 @@ function ensureConversationInternal(recipient: string, phoneNumber?: string): st
   if (!normalized) return '';
 
   // Try to find existing conversation by sender name
-  const existing = useSmsProviderStore.getState().conversations.find((conversation) => conversation.sender === normalized);
+  const existing = useSmsProviderStore.getState().conversations.find((conversation) =>
+    conversation.sender === normalized && (!phoneNumber || !conversation.phoneNumber || conversation.phoneNumber === phoneNumber));
   if (existing) {
     // If found but missing phoneNumber, patch it if we now have one
     if (phoneNumber && !existing.phoneNumber) {
@@ -109,24 +112,30 @@ function ensureConversationInternal(recipient: string, phoneNumber?: string): st
   return conversationId;
 }
 
-export function receiveIncomingSms(from: string, content: string): void {
+export function receiveIncomingSms(from: string, content: string, verification?: SmsVerification): void {
   const sender = String(from ?? '').trim();
   const trimmed = String(content ?? '').trim();
   if (!sender || !trimmed) return;
 
-  let recipient = sender;
-  try {
-    ensureContactsProviderRegistered();
-    const cursor = ContentResolver.query<{ displayName?: string }>(
-      `content://contacts/contacts?phone=${encodeURIComponent(sender)}`,
-    );
-    const matchedName = String(cursor.items[0]?.displayName ?? '').trim();
-    if (matchedName) recipient = matchedName;
-  } catch {
-    // noop
+  // Bank names are sender IDs, not phone queries. An empty digit search matches every contact.
+  const phone = /^\+?\d+$/.test(sender) ? sender : undefined;
+  let peer = sender;
+  if (phone) {
+    try {
+      ensureContactsProviderRegistered();
+      const cursor = ContentResolver.query<{ displayName?: string; phones?: { number: string }[] }>(
+        `content://contacts/contacts?phone=${encodeURIComponent(phone)}`,
+      );
+      const digits = (value: string) => value.replace(/\D/g, '').replace(/^86(?=1\d{10}$)/, '');
+      const contact = cursor.items.find(c => c.phones?.some(p => digits(p.number) === digits(phone)));
+      peer = contact?.displayName?.trim() || sender;
+    } catch {
+      // Keep the phone number when contacts are unavailable.
+    }
   }
-
-  const conversationId = ensureConversationInternal(recipient);
+  const settings = getStore('sms')?.getState().settings;
+  if (settings?.['blocked:'+sender]) return;
+  const conversationId = ensureConversationInternal(peer, phone);
   if (!conversationId) return;
 
   const message: Message = {
@@ -134,6 +143,7 @@ export function receiveIncomingSms(from: string, content: string): void {
     content: trimmed,
     timestamp: TimeService.formatTime(),
     isOutgoing: false,
+    ...(verification ? { verification } : {}),
   };
 
   updateConversationThread(conversationId, message, { unread: true });
@@ -141,8 +151,8 @@ export function receiveIncomingSms(from: string, content: string): void {
 
   NotificationService.push({
     appId: 'sms',
-    title: recipient,
-    body: trimmed,
+    title: peer,
+    body: settings?.show_preview===false?'收到一条短信':trimmed,
     importance: 'high',
     route: `/conversation/${conversationId}`,
   });
@@ -206,6 +216,7 @@ export class SmsProvider extends ContentProvider {
       }
       const message: Message = {
         id: typeof values.id === 'string' && values.id.trim() ? values.id.trim() : randomId('msg'),
+        ...(values.attachment ? {attachment: values.attachment as Message['attachment']} : {}),
         content: String(values.content ?? '').trim(),
         timestamp: typeof values.timestamp === 'string' ? values.timestamp : TimeService.formatTime(),
         isOutgoing: Boolean(values.isOutgoing),
@@ -237,6 +248,7 @@ export class SmsProvider extends ContentProvider {
                 ...('avatarUrl' in values ? { avatarUrl: typeof values.avatarUrl === 'string' ? values.avatarUrl : undefined } : {}),
                 ...('avatarColor' in values ? { avatarColor: typeof values.avatarColor === 'string' ? values.avatarColor : undefined } : {}),
                 ...('avatarText' in values ? { avatarText: typeof values.avatarText === 'string' ? values.avatarText : undefined } : {}),
+                ...('isPinned' in values ? { isPinned: Boolean(values.isPinned) } : {}),
                 ...('isUnread' in values ? { isUnread: Boolean(values.isUnread) } : {}),
                 ...('simSlot' in values ? { simSlot: values.simSlot as Conversation['simSlot'] } : {}),
                 ...('messageCount' in values && typeof values.messageCount === 'number' ? { messageCount: values.messageCount } : {}),

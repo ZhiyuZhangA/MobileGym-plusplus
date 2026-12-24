@@ -1,3 +1,5 @@
+import { useSearchMemory } from '../hooks/useSearchMemory';
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCtripStore } from '../state';
@@ -6,7 +8,7 @@ import { useCtripStrings } from '../hooks/useCtripStrings';
 import { Img, PrimaryBtn, BottomSheet, usePanel, Stepper, useToast } from '../components/ui';
 import { HOTEL_TABS } from '../constants';
 import * as TimeService from '@/os/TimeService';
-import { addSystemDays, daysInMonth, startOfSystemDay } from '../utils/travelDate';
+import { addSystemDays, daysInMonth, startOfSystemDay, monthStart, dateFromMonthDay } from '../utils/travelDate';
 
 function pad2(n: number) {
   return n < 10 ? `0${n}` : String(n);
@@ -29,22 +31,30 @@ function nightsBetween(a: Date, b: Date) {
  */
 export default function HotelSearchPage() {
   const s = useCtripStrings();
-  const { bindTap, bindBack, go } = useCtripGestures();
+  const { bindTap, bindBack, backOr, go } = useCtripGestures();
   const { value: panel, open, close } = usePanel();
   const [sp] = useSearchParams();
   const [toast, showToast] = useToast();
   const storeCity = useCtripStore((st) => st.hotelCity);
   const setHotelCity = useCtripStore((st) => st.setHotelCity);
   const initialTab = sp.get('state') === 'homestay' ? 'homestay' : 'domestic';
-  const [tab, setTab] = React.useState(initialTab);
-  const [city, setCity] = React.useState(sp.get('city') || storeCity || '上海');
-  const [rooms, setRooms] = React.useState(1);
-  const [adults, setAdults] = React.useState(2);
-  const [children, setChildren] = React.useState(0);
+  const [tab, setTab] = usePageState('tab', initialTab);
+  const [city, setCity] = usePageState('city', sp.get('city') || storeCity || '上海');
+  const [rooms, setRooms] = usePageState('rooms', Number(sp.get('rooms') || 1));
+  const [adults, setAdults] = usePageState('adults', Number(sp.get('adults') || 2));
+  const [children, setChildren] = usePageState('children', Number(sp.get('children') || 0));
   const today = React.useMemo(() => startOfSystemDay(), []);
-  const [checkIn, setCheckIn] = React.useState(() => startOfSystemDay());
-  const [checkOut, setCheckOut] = React.useState(() => addSystemDays(1));
-  const [picking, setPicking] = React.useState<'in' | 'out'>('in');
+  const [month, setMonth] = usePageState('month', 0);
+  const first = monthStart(month);
+  const [query, setQuery] = usePageState('query', sp.get('q') || '');
+  const [arrival, setArrival] = usePageState('checkIn', sp.get('checkIn') || fmtMd(today));
+  const [departure, setDeparture] = usePageState('checkOut', sp.get('checkOut') || fmtMd(addSystemDays(1)));
+  const checkIn = dateFromMonthDay(arrival);
+  const checkOut = dateFromMonthDay(departure);
+  const setCheckIn = (day:Date) => setArrival(fmtMd(day));
+  const setCheckOut = (day:Date) => setDeparture(fmtMd(day));
+
+  const [picking, setPicking] = usePageState<'in' | 'out'>('picking', 'in');
   const nights = nightsBetween(checkIn, checkOut);
 
   React.useEffect(() => {
@@ -53,6 +63,7 @@ export default function HotelSearchPage() {
     if (sp.get('state') === 'homestay') setTab('homestay');
   }, [sp, storeCity]);
 
+  useSearchMemory({city, checkIn:arrival, checkOut:departure, rooms, adults, children, q:query});
   const hotels = useCtripStore((st) => st.hotels);
   const chipOptions = React.useMemo(() => {
     const districts = [...new Set(hotels.filter((h) => h.city === city).map((h) => h.district).filter(Boolean))];
@@ -63,11 +74,11 @@ export default function HotelSearchPage() {
   const queryWith = (q?: string) => {
     setHotelCity(city);
     const params: Record<string, string> = {
-      city,
+      city, rooms:String(rooms), adults:String(adults), children:String(children),
       checkIn: fmtMd(checkIn),
       checkOut: fmtMd(checkOut),
     };
-    if (q) params.q = q;
+    if (q || query.trim()) params.q = q || query.trim();
     if (tab === 'homestay') params.q = [params.q, '民宿'].filter(Boolean).join(' ');
     go('hotelSearch.query', params);
   };
@@ -78,7 +89,7 @@ export default function HotelSearchPage() {
   });
 
   const pickDay = (day: number) => {
-    const cand = TimeService.fromLocalParts(today.getFullYear(), today.getMonth(), day);
+    const cand = TimeService.fromLocalParts(first.getFullYear(), first.getMonth(), day);
     if (picking === 'in') {
       setCheckIn(cand);
       const nextOut = addDays(cand, 1);
@@ -104,7 +115,7 @@ export default function HotelSearchPage() {
     setTab(id);
   };
 
-  const bottomItems: Array<{ label: string; icon: string; binding: ReturnType<typeof bindTap> }> = [
+  const bottomItems = [
     { label: '推荐', icon: '⌂', binding: bindTap({ kind: 'action', id: 'hotelSearch.explore.open' }, { onTrigger: () => showToast(s.t('当前已在推荐')) }) },
     { label: s.t('购物车/收藏'), icon: '♡', binding: bindTap('mine.toFavorites', { params: { mode: 'fav' } }) },
     { label: s.t('我的权益'), icon: '◇', binding: bindTap('mine.toMember') },
@@ -119,7 +130,7 @@ export default function HotelSearchPage() {
           <Img src="/@app-assets/Ctrip/gen/banner_summer.png" className="h-full w-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-r from-black/25 via-transparent to-transparent" />
           <button
-            {...bindBack({ onTrigger: () => go('tabbar.home-open') })}
+            {...bindBack({ onTrigger: () => backOr('/') })}
             className="absolute left-3 top-4 flex h-9 w-9 items-center justify-center rounded-full border-none bg-black/20 text-[30px] leading-none text-white"
             aria-label={s.t('返回')}
           >
@@ -148,11 +159,11 @@ export default function HotelSearchPage() {
         </div>
 
         <div className="mx-3 rounded-xl bg-white px-1 pb-3">
-          <button {...bindTap('hotelSearch.city-open')} className="w-full flex items-center justify-between py-2.5 border-b border-[#F2F2F2] bg-transparent border-x-0 border-t-0 cursor-pointer">
-            <span className="text-[19px] font-bold text-[#111111]">{city}⌄</span>
-            <span className="flex-1 border-l border-[#E5E5E5] pl-3 text-left text-[15px] text-[#B8B8B8]">{s.t('位置 / 品牌 / 酒店')}</span>
-            <span className="text-[19px] text-[#0786E8]">⌾</span>
-          </button>
+          <div className="flex items-center gap-3 border-b border-gray-100 py-3">
+            <button aria-label="酒店城市" {...bindTap('hotelSearch.city-open',{params:{checkIn:arrival,checkOut:departure,rooms,adults,children,q:query}})} className="text-[19px] font-bold">{city}⌄</button>
+            <input className="min-w-0 flex-1 pl-3 border-l border-gray-200 text-[15px]" placeholder="位置 / 品牌 / 酒店"
+              value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if (e.key==='Enter') queryWith()}}/>
+          </div>
 
           <button
             {...bindTap({ kind: 'action', id: 'hotelSearch.date.open' }, { onTrigger: () => { setPicking('in'); open('date'); } })}
@@ -188,7 +199,7 @@ export default function HotelSearchPage() {
             ))}
           </div>
 
-          <PrimaryBtn binding={queryBind} className="w-full mt-3 h-11 text-[17px]">{s.t('查询')}</PrimaryBtn>
+          <PrimaryBtn binding={{...queryBind,'data-keep-keyboard':true,onPointerDown:(e:React.PointerEvent)=>e.preventDefault()}} className="w-full mt-3 h-11 text-[17px]">{s.t('查询')}</PrimaryBtn>
         </div>
         </div>
 
@@ -265,17 +276,19 @@ export default function HotelSearchPage() {
                 {s.t('离店')} {fmtMd(checkOut)}
               </button>
             </div>
-            <div className="mb-2 text-[12px] text-[#999]">{today.getMonth() + 1}月 · 共{nights}晚</div>
+            <div className="mb-2 text-[12px] text-[#999]"><button className="px-3 text-blue-500 disabled:text-gray-300" disabled={!month} onClick={()=>setMonth(month-1)}>上月</button>
+              {first.getFullYear()}年{first.getMonth()+1}月 · 共{nights}晚
+              <button className="px-3 text-blue-500 disabled:text-gray-300" disabled={month>=3} onClick={()=>setMonth(month+1)}>下月</button></div>
             <div className="grid grid-cols-7 gap-1 text-center text-[13px]">
-              {Array.from({ length: daysInMonth(today) }, (_, i) => i + 1).map((d) => {
-                const cand = TimeService.fromLocalParts(today.getFullYear(), today.getMonth(), d);
+              {Array.from({ length: daysInMonth(first) }, (_, i) => i + 1).map((d) => {
+                const cand = TimeService.fromLocalParts(first.getFullYear(), first.getMonth(), d);
                 const disabled = cand < today;
                 const isIn = fmtMd(cand) === fmtMd(checkIn);
                 const isOut = fmtMd(cand) === fmtMd(checkOut);
                 const inRange = cand > checkIn && cand < checkOut;
                 return (
                   <button
-                    key={d}
+                    key={d} aria-label={'住宿日期 '+fmtMd(cand)}
                     type="button"
                     disabled={disabled}
                     {...bindTap({ kind: 'action', id: 'hotelSearch.date.open' }, {

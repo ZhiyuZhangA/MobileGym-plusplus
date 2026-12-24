@@ -4,10 +4,11 @@ type PayPinCaptureProps = {
   value: string;
   onChange: (value: string) => void;
   length?: number;
+  boxed?: boolean;
 };
 
 /** Shared six-digit payment PIN capture used by payment sheets and dialogs. */
-export function PayPinCapture({ value, onChange, length = 6 }: PayPinCaptureProps) {
+export function PayPinCapture({ value, onChange, length = 6, boxed }: PayPinCaptureProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const digits = value.slice(0, length);
   return (
@@ -27,7 +28,9 @@ export function PayPinCapture({ value, onChange, length = 6 }: PayPinCaptureProp
         className="sr-only"
       />
       {Array.from({ length }, (_, index) => (
-        <span key={index} className="flex h-10 w-10 items-center justify-center border-b-2 border-[#555] text-xl">
+        <span key={index} className={boxed
+          ? 'grid h-12 w-12 place-items-center rounded-lg bg-white text-xl ' + (index === digits.length ? 'ring-1 ring-blue-500' : '')
+          : 'flex h-10 w-10 items-center justify-center border-b-2 border-[#555] text-xl'}>
           {digits[index] ? '●' : ''}
         </span>
       ))}

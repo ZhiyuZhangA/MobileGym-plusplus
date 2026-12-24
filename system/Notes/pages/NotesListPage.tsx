@@ -1,3 +1,5 @@
+import { usePageState } from '@/os/hooks/usePageState';
+import { notesDrafts } from '../backend';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { IcNavBack, IcCheck, IcFile, IcFolder, IcPhone, IcSearch, IcSettings } from '../res/icons';
 import { SIMULATOR_CONFIG } from '@/os/data';
@@ -196,12 +198,12 @@ export const NotesListPage: React.FC = () => {
       }))
     );
   const s = useAppStrings(strings, stringsEn);
-  const [query, setQuery] = useState('');
-  const [activeNote, setActiveNote] = useState<Note | null>(null);
-  const [moveNote, setMoveNote] = useState<Note | null>(null);
-  const [selectionMode, setSelectionMode] = useState(false);
+  const [query, setQuery] = notesDrafts.useDraftField(['search'], 'query', '');
+  const [activeNote, setActiveNote] = usePageState<Note | null>('activeNote', null);
+  const [moveNote, setMoveNote] = usePageState<Note | null>('moveNote', null);
+  const [selectionMode, setSelectionMode] = usePageState('selectionMode', false);
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(() => new Set());
-  const [batchMoveIds, setBatchMoveIds] = useState<string[] | null>(null);
+  const [batchMoveIds, setBatchMoveIds] = usePageState<string[] | null>('batchMoveIds', null);
   const [toast, setToast] = useState({ message: '', visible: false });
 
   const filtered = useMemo(() => {

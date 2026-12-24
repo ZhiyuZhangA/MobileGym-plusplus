@@ -1,3 +1,4 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCtripGestures } from '../hooks/useCtripGestures';
@@ -14,9 +15,9 @@ export default function FlightPriceAlertPage() {
   const from = sp.get('from') || '上海';
   const to = sp.get('to') || '潍坊';
   const [toast, showToast] = useToast();
-  const [threshold, setThreshold] = React.useState(600);
-  const [smart, setSmart] = React.useState(true);
-  const [trip, setTrip] = React.useState('oneway');
+  const [threshold, setThreshold] = usePageState('threshold', 600);
+  const [smart, setSmart] = usePageState('smart', true);
+  const [trip, setTrip] = usePageState('trip', 'oneway');
   const saveFlightPriceAlert = useCtripStore((st) => st.saveFlightPriceAlert);
 
   return (

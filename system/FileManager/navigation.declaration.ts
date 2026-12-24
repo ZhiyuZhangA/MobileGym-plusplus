@@ -580,7 +580,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: 'file.text.open',
-      from: ['/', '/folder'],
+      from: ['/', '/folder', '/recent', '/category/:category'],
       to: '/text',
       search: {},
       searchParams: { path: 'string' },
@@ -591,7 +591,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: 'file.pdf.open',
-      from: ['/', '/folder'],
+      from: ['/', '/folder', '/recent', '/category/:category'],
       to: '/pdf',
       search: {},
       searchParams: { path: 'string' },

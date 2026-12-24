@@ -1,117 +1,92 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useActivityResult } from '@/os/hooks/useActivityResult';
+import { deliverResult } from '@/os/hooks/useActivityResult';
+import { backendWritten, getPhoneId } from '@/os/backendClient';
+import { now } from '@/os/TimeService';
 import { useCtripStore } from '../state';
 import { useCtripGestures } from '../hooks/useCtripGestures';
-import { useCtripStrings } from '../hooks/useCtripStrings';
-import { TopBar, Price, useToast } from '../components/ui';
-import { PAY_METHODS, WONTFIX_TOAST } from '../constants';
-import type { ActivityResult } from '@/os/types/manifest';
-import type { CtripStringKey } from '../res/strings';
+import { TopBar, Price } from '../components/ui';
+import type { IntentPayload } from '@/os/types/manifest';
 
-/** 收银台(spec cashier.main)。支付宝走 startActivityForResult；其他方式本地 payPending。 */
 export default function CashierMainPage() {
-  const { bindTap, go, backOr } = useCtripGestures();
-  const s = useCtripStrings();
-  const [toast, showToast] = useToast();
-  const pending = useCtripStore((st) => st._pendingOrder);
-  const user = useCtripStore((st) => st.user);
-  const payPending = useCtripStore((st) => st.payPending);
-  const [method, setMethod] = React.useState('bankcard');
+  const { go } = useCtripGestures();
+  const navigate = useNavigate();
+  const order = useCtripStore(s => s.orders.find(o => o.id === s.pendingId));
+  const [error, setError] = React.useState('');
+  const [opening, setOpening] = React.useState(false);
 
-  const amount = pending?.amount ?? 0;
-  const pointsCut = Math.min(62, Math.floor(amount / 10));
-
-  const doPay = () => {
-    if (method === 'alipay') {
-      const launched = window.__OS__?.startActivityForResult?.(
-        'alipay',
-        {
-          action: 'ACTION_PAY',
-          scheme: 'alipays',
-          data: {
-            amount,
-            orderId: pending?.id || `ctrip-${amount}`,
-            merchantName: '携程旅行',
-            subject: pending?.title || s.cashierTitle,
-          },
-        },
-        (result: ActivityResult) => {
-          if (result.resultCode === 'OK') {
-            payPending('alipay');
-            go('cashier.pay');
-          }
-        },
-      );
-      if (launched) return;
+  useActivityResult('ACTION_PAY', (result, intent) => {
+    setOpening(false);
+    if (result.resultCode !== 'OK') {
+      setError('已取消支付，订单仍待付款');
+      return;
     }
-    payPending('bankcard');
-    go('cashier.pay');
+    const id = intent.data?.orderId;
+    const state = useCtripStore.getState();
+    const current = state.orders.find(o => o.id === id);
+    if (!current) return;
+    if (!getPhoneId() && current.status === 'unpaid' && result.data?.standalone) {
+      // A standalone simulator has already debited its local Alipay store.
+      useCtripStore.setState({ pendingId: null, orders: state.orders.map(o => o !== current ? o : {
+        ...o, status:'upcoming', statusText: o.category === 'hotel' ? '待入住' :
+          ['train','flight'].includes(o.category) ? '已出票' : '待使用',
+        deadline:null, payMethod:'alipay', tradeNo:String(result.data?.tradeNo),
+      }) });
+    } else if (current.status !== 'upcoming' || current.tradeNo !== result.data?.tradeNo) {
+      setError('请在订单详情核对交易状态');
+      return;
+    }
+    go('cashier.pay', { orderId: current.id });
+  });
+
+  const pay = async () => {
+    if (!order || opening || order.status !== 'unpaid') return;
+    if (order.deadline && order.deadline <= now()) {
+      setError('订单已超时，请重新预订');
+      return;
+    }
+    const intent: IntentPayload = { action:'ACTION_PAY', scheme:'alipays',
+      data: { amount:order.price, orderId:order.id, merchantName:'携程旅行',
+        subject:order.title + ' · ' + order.subtitle } };
+    setError('');
+    setOpening(true);
+    try {
+      await backendWritten();
+      if (window.__OS__?.startActivityForResult('alipay', intent,
+        result => deliverResult('ctrip', intent, result))) return;
+    } catch {
+      // The order stays unpaid, including when the OS cannot open Alipay.
+    }
+    setOpening(false);
+    setError('暂时无法打开支付宝，请重试');
   };
 
-  if (!pending) {
-    return (
-      <div className="flex h-full flex-col bg-app-bg">
-        <TopBar title={s.cashierTitle} backTo="/orders" />
-        <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <div className="text-[16px] font-semibold text-app-text">{s.t('当前没有待支付订单')}</div>
-          <div className="mt-2 text-[13px] text-app-text-muted">{s.t('该订单可能已支付、取消或退款')}</div>
-          <button
-            type="button"
-            onClick={() => backOr('/orders')}
-            className="mt-5 rounded-full border-none bg-app-primary px-8 py-2.5 text-[14px] text-white"
-          >{s.t('返回订单')}</button>
+  return <div className="flex flex-col h-full bg-[#F4F6FA] text-[#14243b]">
+    <TopBar title="携程收银台" onBack={()=>navigate(order ? '/orders/'+order.id : '/orders',{replace:true})}/>
+    {order?.status === 'unpaid' ? <>
+      <div className="flex-1 overflow-y-auto p-4" data-scroll-container="main">
+        <div className="text-center py-6">
+          <div className="text-sm text-gray-500">应付金额</div>
+          <Price value={order.price} size="l" className="text-[34px]"/>
+          <div className="mt-4 font-semibold">{order.title}</div>
+          <div className="text-sm text-gray-600 mt-1">{order.subtitle}</div>
         </div>
+        <div className="rounded-2xl p-4 bg-white">
+          <div className="text-xs text-gray-500">支付方式</div>
+          <div className="flex items-center gap-3 py-4">
+            <b className="rounded-lg bg-[#1677ff] w-9 h-9 text-center text-white text-2xl leading-9">支</b>
+            <div className="flex-1"><b>支付宝</b><div className="text-xs mt-1 text-gray-500">可选择银行卡、余额、余额宝或花呗</div></div>
+            <span className="text-[#1677ff] text-xl">✓</span>
+          </div>
+        </div>
+        {error && <div role="alert" className="text-center text-sm text-orange-600 mt-5">{error}</div>}
       </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col h-full bg-app-bg">
-      <TopBar title={s.cashierTitle} />
-      <div className="flex-1 overflow-y-auto pb-16" data-scroll-container="main" data-scroll-direction="vertical">
-        <div className="bg-app-surface px-4 py-6 text-center">
-          <div className="text-[13px] text-app-text-muted">{s.payAmount}</div>
-          <div className="mt-1"><Price value={amount} size="l" className="text-[30px]" /></div>
-          {pending && <div className="text-[12px] text-app-text-muted mt-1 line-clamp-1">{pending.title}</div>}
-        </div>
-
-        <div className="bg-[#FFF7E0] mx-3 mt-2 rounded-lg px-3 py-2 flex items-center justify-between">
-          <span className="text-[12px] text-[#B8860B]">{s.pointsBanner.replace('{points}', String(user.points))}</span>
-          <span className="text-[12px] text-[#B8860B]">{s.pointsCut.replace('{amount}', String(pointsCut))}</span>
-        </div>
-
-        <div className="bg-app-surface mt-2">
-          <div className="px-4 py-2 text-[13px] text-app-text-muted">{s.selectPayMethod}</div>
-          {PAY_METHODS.map((m) => (
-            <button
-              key={m.id}
-              {...bindTap({ kind: 'action', id: 'cashier.method.select.bankcard' }, { params: { method: m.id }, onTrigger: () => setMethod(m.id) })}
-              className="w-full flex items-center justify-between px-4 py-3.5 border-b border-app-border bg-transparent border-x-0 border-t-0 cursor-pointer text-left"
-            >
-              <div>
-                <div className="text-[15px] text-app-text">{s[m.labelKey as CtripStringKey]}</div>
-                {m.subKey ? (
-                  <div className="text-[11px] text-[#FF6A2C]">
-                    {s[m.subKey as CtripStringKey]}{m.recommend ? ` · ${s.recommend}` : ''}
-                  </div>
-                ) : null}
-              </div>
-              <span className={`w-5 h-5 rounded-full border text-[12px] leading-4 text-center ${method === m.id ? 'bg-app-primary border-app-primary text-white' : 'border-[#CCCCCC] text-transparent'}`}>✓</span>
-            </button>
-          ))}
-          <button {...bindTap({ kind: 'action', id: 'cashier.changecard.wontfix' }, { onTrigger: () => showToast(WONTFIX_TOAST) })} className="w-full text-left px-4 py-3 text-[13px] text-app-primary bg-transparent border-none cursor-pointer">{s.changeCard}</button>
-        </div>
-
-        <div className="bg-app-surface mt-2 px-4 py-3 text-[13px] text-app-text-muted">{s.installmentHint}</div>
+      <div className="p-4 bg-white">
+        <button disabled={opening} onClick={pay} className="w-full rounded-full bg-[#ff7025] py-3 text-white font-semibold disabled:opacity-60">
+          支付宝支付 ¥{order.price}
+        </button>
       </div>
-
-      <div className="shrink-0 bg-app-surface border-t border-app-border flex items-center px-3 py-2.5">
-        <div className="mr-auto"><Price value={amount} size="m" /></div>
-        <button
-          {...bindTap({ kind: 'action', id: 'cashier.pay' }, { onTrigger: doPay })}
-          className="rounded-full bg-gradient-to-r from-[#FF9F45] to-[#FF6A2C] text-white text-[15px] font-medium px-10 py-2.5 border-none cursor-pointer"
-        >{method === 'alipay' ? s.payWithAlipay : s.confirmPay} ¥{amount}</button>
-      </div>
-      {toast}
-    </div>
-  );
+    </> : <button onClick={()=>navigate('/orders',{replace:true})} className="m-5 p-4 bg-white rounded-xl">查看订单</button>}
+  </div>;
 }

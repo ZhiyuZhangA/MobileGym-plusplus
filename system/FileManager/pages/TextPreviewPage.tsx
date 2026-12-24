@@ -1,3 +1,4 @@
+import { documentText } from '@/os/documentText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { IcFileText, IcNavBack } from '../res/icons';
@@ -45,11 +46,13 @@ export const TextPreviewPage: React.FC = () => {
         return;
       }
 
-      const text = await blob.text();
+      const text = await documentText(file.name, blob);
       if (!cancelled) setLoadState({ status: 'ready', text });
     }
 
-    loadText();
+    loadText().catch(() => {
+      if (!cancelled) setLoadState({ status: 'error', text: '' });
+    });
     return () => {
       cancelled = true;
     };

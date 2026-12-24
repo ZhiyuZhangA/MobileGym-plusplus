@@ -99,7 +99,7 @@ const SearchResultsPage: React.FC = () => {
     if (!q || type !== 'messages') return [];
     let list = messages.filter((m) => {
       if (m.deleted) return false;
-      if (m.text.toLowerCase().includes(q)) return true;
+      if (m.text.toLowerCase().includes(q) || m.attachments.some(a => a.name?.toLowerCase().includes(q))) return true;
       const u = users.find((x) => x.id === m.userId);
       if (u?.displayName.toLowerCase().includes(q) || u?.handle.toLowerCase().includes(q)) return true;
       const c = conversations.find((x) => x.id === m.convId);
@@ -367,7 +367,7 @@ const SearchResultsPage: React.FC = () => {
                     <Highlighted text={u?.displayName ?? ''} term={term} />
                   </p>
                   <p className="line-clamp-3 text-[15px]" style={{ color: NEUTRAL.textPrimary }}>
-                    <Highlighted text={m.text} term={term} />
+                    <Highlighted text={[m.text, ...m.attachments.map(a => a.name)].filter(Boolean).join(' · ')} term={term} />
                   </p>
                 </div>
               </button>

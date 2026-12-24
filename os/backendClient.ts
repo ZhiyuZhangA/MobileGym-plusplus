@@ -73,9 +73,18 @@ if (typeof window !== 'undefined' && window.parent !== window && getPhoneId()) {
     try {
       await sim.waitForData(['taobao']);
       switch (event.data.command) {
+        case 'alipay': os.launchApp('alipay'); break;
         case 'taobao': os.launchApp('taobao'); break;
         case 'redbook': os.launchApp('redbook'); break;
         case 'dida': os.launchApp('dida'); break;
+        case 'clock': os.launchApp('clock'); break;
+        case 'notes': os.launchApp('notes'); break;
+        case 'ctrip': os.launchApp('ctrip'); break;
+        case 'gmail': os.launchApp('gmail'); break;
+        case 'sms': os.launchApp('sms'); break;
+        case 'slack': os.launchApp('slack'); break;
+        case 'gallery': os.launchApp('gallery'); break;
+        case 'file_manager': os.launchApp('file_manager'); break;
         case 'calendar': os.launchApp('calendar'); break;
         case 'back': os.handleBack(); break;
         case 'home': os.goHome(); break;

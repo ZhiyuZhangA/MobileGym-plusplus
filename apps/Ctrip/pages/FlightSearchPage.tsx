@@ -1,16 +1,18 @@
+import { useSearchMemory } from '../hooks/useSearchMemory';
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCtripGestures } from '../hooks/useCtripGestures';
 import { useCtripStrings } from '../hooks/useCtripStrings';
-import { useCtripStore } from '../state';
+import { maskIdCard, useCtripStore } from '../state';
 import { Img, PrimaryBtn, BottomSheet, usePanel, useToast } from '../components/ui';
-import { FLIGHT_TRIP_TYPES, WONTFIX_TOAST } from '../constants';
+import { FLIGHT_TRIP_TYPES } from '../constants';
 import { systemMonthDay } from '../utils/travelDate';
 
 /** 机票搜索：城市选择写入 from/to，查询带参进列表。 */
 export default function FlightSearchPage() {
   const s = useCtripStrings();
-  const { bindTap, bindBack, go } = useCtripGestures();
+  const { bindTap, bindBack, backOr, go } = useCtripGestures();
   const { value: panel, open, close } = usePanel();
   const [sp] = useSearchParams();
   const direct = sp.get('direct') || '0';
@@ -18,24 +20,18 @@ export default function FlightSearchPage() {
   const toParam = sp.get('to');
   const dateParam = sp.get('date');
   const passengersFromUrl = sp.get('passengers');
-  const [from, setFrom] = React.useState(fromParam || '上海');
-  const [to, setTo] = React.useState(toParam || '潍坊');
-  const [date, setDate] = React.useState(dateParam || systemMonthDay());
-  const [trip, setTrip] = React.useState('oneway');
-  const [cityTarget, setCityTarget] = React.useState<'from' | 'to'>('from');
+  const [from, setFrom] = usePageState('from', fromParam || '上海');
+  const [to, setTo] = usePageState('to', toParam || '潍坊');
+  const [date] = usePageState('date', dateParam || systemMonthDay(1));
+  const [trip, setTrip] = usePageState('trip', 'oneway');
+  const [cityTarget, setCityTarget] = usePageState<'from' | 'to'>('cityTarget', 'from');
   const travelers = useCtripStore((state) => state.travelers);
-  const [selectedPassengers, setSelectedPassengers] = React.useState<string[]>(
+  const [selectedPassengers, setSelectedPassengers] = usePageState<string[]>('passengers',
     () => (passengersFromUrl || '').split(',').filter(Boolean),
   );
   const [toast, showToast] = useToast();
 
-  React.useEffect(() => {
-    if (fromParam) setFrom(fromParam);
-    if (toParam) setTo(toParam);
-    if (dateParam) setDate(dateParam);
-    if (passengersFromUrl !== null) setSelectedPassengers(passengersFromUrl.split(',').filter(Boolean));
-  }, [fromParam, toParam, dateParam, passengersFromUrl]);
-
+  useSearchMemory({from,to,date,passengers:selectedPassengers.join(',')});
   const swap = () => { setFrom(to); setTo(from); };
   const pickCity = (c: string) => {
     if (cityTarget === 'from') setFrom(c);
@@ -56,7 +52,7 @@ export default function FlightSearchPage() {
         <div className="relative h-[160px] overflow-hidden bg-[#F4472E]">
           <Img src="/@app-assets/Ctrip/gen/banner_flight.png" className="h-full w-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#C92820]/75 to-transparent" />
-          <button {...bindBack({ onTrigger: () => go('tabbar.home-open') })} className="absolute left-3 top-4 h-9 w-9 rounded-full border-none bg-black/20 text-[28px] text-white">‹</button>
+          <button {...bindBack({ onTrigger: () => backOr('/') })} className="absolute left-3 top-4 h-9 w-9 rounded-full border-none bg-black/20 text-[28px] text-white">‹</button>
           <div className="absolute left-7 top-12 text-white drop-shadow">
             <div className="text-[24px] font-black italic">{s.t('暑期订机票')}</div>
             <div className="text-[18px] font-black text-[#FFE458]">{s.t('特价折上折')}</div>
@@ -72,7 +68,7 @@ export default function FlightSearchPage() {
                 type="button"
                 {...bindTap({ kind: 'action', id: 'flightSearch.trip.select.oneway' }, {
                   params: { tab: t.id },
-                  onTrigger: () => { if (t.id === 'special') showToast(WONTFIX_TOAST); },
+                  onTrigger: () => { if (t.id === 'special') go('flightSearch.toCalendar',{from,to,date,direct,passengers:passengersParam}); },
                 })}
                 className={`flex-1 border-x-0 border-t-0 bg-transparent py-3 text-center text-[15px] ${t.id === 'flight' ? 'border-b-[3px] border-[#0086F6] font-bold text-[#0086F6]' : 'border-b-0 text-[#555]'}`}
               >{s.t(t.label)}</button>
@@ -85,7 +81,7 @@ export default function FlightSearchPage() {
             {FLIGHT_TRIP_TYPES.map((t) => (
               <button
                 key={t.id}
-                {...bindTap({ kind: 'action', id: 'flightSearch.trip.select.oneway' }, { params: { trip: t.id }, onTrigger: () => setTrip(t.id) })}
+                {...bindTap({ kind: 'action', id: 'flightSearch.trip.select.oneway' }, { params: { trip: t.id }, onTrigger: () => t.id==='oneway' ? setTrip(t.id) : showToast('请按单程分别预订各段机票') })}
                 className={`text-[13px] bg-transparent border-none cursor-pointer ${trip === t.id ? 'text-[#0086F6] font-semibold' : 'text-[#666666]'}`}
               >{s.t(t.label)}</button>
             ))}
@@ -101,7 +97,7 @@ export default function FlightSearchPage() {
             </button>
           </div>
 
-          <button {...bindTap('flightSearch.toCalendar', { params: { from, to, passengers: passengersParam } })} className="w-full flex items-center justify-between py-3 mt-2 border-t border-[#F2F2F2] bg-transparent border-x-0 border-b-0 cursor-pointer">
+          <button {...bindTap('flightSearch.toCalendar', { params: { from, to, date, direct, passengers: passengersParam } })} className="w-full flex items-center justify-between py-3 mt-2 border-t border-[#F2F2F2] bg-transparent border-x-0 border-b-0 cursor-pointer">
             <span className="text-[13px] text-[#666666]">{s.t('出发日期')}</span>
             <span className="text-[15px] font-semibold">{date} ›</span>
           </button>
@@ -119,7 +115,7 @@ export default function FlightSearchPage() {
             binding={bindTap({ kind: 'action', id: 'flightSearch.query' }, {
               params: { from, to, date, passengers: passengersParam },
               onTrigger: () => {
-                if (!selectedPassengers.length) { showToast(s.selectPassengerToast); return; }
+                if (from===to) {showToast('出发城市和到达城市不能相同');return;}
                 go('flightSearch.query', { from, to, date, passengers: passengersParam, direct });
               },
             })}
@@ -129,7 +125,8 @@ export default function FlightSearchPage() {
 
         <div className="mx-2 mt-2 grid grid-cols-3 gap-2">
           {[s.t('低价日历'), s.t('低价提醒'), s.t('机票攻略')].map((item, index) => (
-            <button key={item} {...bindTap('flightSearch.toCalendar', { params: { from, to, passengers: passengersParam } })} className="h-[74px] rounded-xl border-none bg-white p-2 text-left shadow-sm">
+            <button key={item} onClick={()=> index===1 ? go('flightList.toAlert',{from,to}) :
+              index===2 ? open('guide') : go('flightSearch.toCalendar',{from,to,date,direct,passengers:passengersParam})} className="h-[74px] rounded-xl border-none bg-white p-2 text-left shadow-sm">
               <div className="text-[14px] font-bold">{item}</div>
               <div className={`mt-1 text-[11px] ${index === 1 ? 'text-[#FF7138]' : 'text-[#1687EA]'}`}>{index === 0 ? s.t('一眼看低价') : index === 1 ? s.t('降价早知道') : s.t('出行不踩坑')}</div>
             </button>
@@ -137,6 +134,7 @@ export default function FlightSearchPage() {
         </div>
       </div>
 
+      {panel==='guide' && <BottomSheet title="机票攻略" onClose={close}><p className="px-5 py-6 text-sm leading-7">选择出发地和目的地后，在低价日历查看各天最低票价。可在列表筛选直飞、起飞时段，再选择票价方案。提交订单前请核对乘机人和证件。</p></BottomSheet>}
       {panel === 'city' && (
         <BottomSheet title={`选择${cityTarget === 'from' ? '出发' : '到达'}城市`} onClose={close}>
           <div className="p-4 flex flex-wrap gap-2">
@@ -155,7 +153,7 @@ export default function FlightSearchPage() {
                 {...bindTap({ kind: 'action', id: 'flightSearch.passenger.toggle' }, { params: { id: passenger.id }, onTrigger: () => togglePassenger(passenger.id) })}
                 className="flex w-full items-center justify-between border-x-0 border-t-0 border-b border-[#F2F2F2] bg-transparent px-3 py-3 text-left"
               >
-                <div><div className="text-[14px] text-[#222222]">{passenger.name}</div><div className="mt-0.5 text-[11px] text-[#999999]">{passenger.idCard}</div></div>
+                <div><div className="text-[14px] text-[#222222]">{passenger.name}</div><div className="mt-0.5 text-[11px] text-[#999999]">{maskIdCard(passenger.idCard)}</div></div>
                 <span className={`h-5 w-5 rounded-full border text-center text-[12px] leading-4 ${selectedPassengers.includes(passenger.id) ? 'border-[#0086F6] bg-[#0086F6] text-white' : 'border-[#CCCCCC] text-transparent'}`}>✓</span>
               </button>
             ))}

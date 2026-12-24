@@ -1,6 +1,8 @@
+import { AddBankCardPage } from '../pages/AddBankCardPage';
+import { useAlipayStore } from '../state';
 import React, { useEffect } from 'react';
 import { usePageState } from '@/os/hooks/usePageState';
-import { IcClose, IcDelete, IcWallet, IcBuilding, IcNavForward, IcExpand, IcCollapse } from '../res/icons';
+import { IcClose, IcDelete, IcWallet, IcBuilding, IcNavForward } from '../res/icons';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import { useLocale } from '@/apps/Alipay/locale';
@@ -41,27 +43,32 @@ export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
   const { bindTap, bindBack } = useAlipayGestures();
   const locale = useLocale();
   const isEnglish = locale === 'en';
-  const [selectedMethodId, setSelectedMethodId] = usePageState('selectedMethodId', defaultMethodId ?? 'balance');
-  const [expanded, setExpanded] = usePageState('expanded', false);
+  const [chosen, setSelectedMethodId] = usePageState('selectedMethodId', '');
+  const selectedMethodId = chosen || defaultMethodId || 'balance';
+  const [binding, setBinding] = usePageState('binding', false);
+  const balance = useAlipayStore(s => s.balance.total);
   const boundCards = bankCards.filter(c => c.bound);
+  const options = [
+    { id: 'balance', label: s.account_balance, funds: balance },
+    ...boundCards.map(c => ({ id: c.id, label: localizeBankName(c.bankName, isEnglish) + '(' + c.last4 + ')', funds: c.available })),
+  ];
+  const enough = (funds: number) => Math.round(funds * 100) >= Math.round(Number(amount) * 100);
+  const payable = options.some(m => m.id === selectedMethodId && enough(m.funds));
   const { password, error, input, handleNumberClick, handleDelete } =
-    usePaymentPin(visible, expectedPassword, () => onSuccess(selectedMethodId));
+    usePaymentPin(visible && !binding && payable, expectedPassword, () => onSuccess(selectedMethodId));
 
   useEffect(() => {
-    if (visible) return;
-    setExpanded(false);
-    setSelectedMethodId(defaultMethodId ?? 'balance');
-  }, [visible, defaultMethodId, setExpanded, setSelectedMethodId]);
-
-  const handleSelectMethod = (id: string) => {
-    setSelectedMethodId(id);
-  };
-
-  const handleConfirmExpanded = () => {
-    setExpanded(false);
-  };
+    if (!visible) {
+      setBinding(false);
+      setSelectedMethodId('');
+    }
+  }, [visible, defaultMethodId, setBinding, setSelectedMethodId]);
 
   if (!visible) return null;
+  if (binding) return <AddBankCardPage close={card => {
+    setBinding(false);
+    if (card && enough(card.available)) setSelectedMethodId(card.id);
+  }} />;
 
   const CheckIcon = ({ size = 16 }: { size?: number }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#1677FF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -90,107 +97,20 @@ export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
             <div className="text-sm text-gray-500 mb-2">{s.transfer_to_payee.replace('{payeeName}', payeeName)}</div>
             <div className="text-4xl font-bold text-gray-900 mb-4">¥{amount}</div>
 
-            {/* Payment method selector — in-place expand/collapse */}
-            <div className="w-full bg-gray-50 rounded-lg overflow-hidden mb-4">
-              {/* Balance */}
-              <button
-                className="w-full flex items-center justify-between px-4 py-3 border-b border-gray-100"
-                onClick={() => handleSelectMethod('balance')}
-              >
-                <div className="flex items-center gap-2.5">
-                  <IcWallet className="text-app-primary" size={18} />
-                  <span className="text-gray-900 text-sm">{s.account_balance}</span>
-                </div>
-                {selectedMethodId === 'balance' && <CheckIcon size={16} />}
-              </button>
-
-              {expanded ? (
-                <>
-                  {/* All bound bank cards */}
-                  {boundCards.length > 0 && (
-                    <>
-                      <div className="px-4 pt-3 pb-1 text-xs text-gray-400">{s.payment_password_modal_bank_cards}</div>
-                      {boundCards.map((card) => (
-                        <button
-                          key={card.id}
-                          className="w-full flex items-center justify-between px-4 py-3 border-b border-gray-100"
-                          onClick={() => handleSelectMethod(card.id)}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <IcBuilding className="text-app-primary" size={18} />
-                            <span className="text-gray-900 text-sm">{localizeBankName(card.bankName, isEnglish)} {s.payment_password_modal_debit_card} {isEnglish ? `(${card.last4})` : `（${card.last4}）`}</span>
-                          </div>
-                          {selectedMethodId === card.id && <CheckIcon size={16} />}
-                        </button>
-                      ))}
-                    </>
-                  )}
-
-                  {/* Credit */}
-                  <div className="px-4 pt-3 pb-1 text-xs text-gray-400">{s.payment_password_modal_credit}</div>
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-                    <div className="flex items-center gap-2.5">
-                      <IcWallet className="text-app-primary" size={18} />
-                      <div className="text-left">
-                        <div className="text-gray-900 text-sm">{s.payment_password_modal_mybank_loan}</div>
-                        <div className="text-xs text-gray-400">{s.payment_password_modal_available_after_open}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Unavailable */}
-                  <div className="px-4 pt-3 pb-1 text-xs text-gray-400">{s.payment_password_modal_unavailable_methods}</div>
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 opacity-50">
-                    <div className="flex items-center gap-2.5">
-                      <IcWallet className="text-gray-400" size={18} />
-                      <span className="text-gray-400 text-sm">{s.huabei}</span>
-                    </div>
-                  </div>
-
-                  {/* Collapse button */}
-                  <button
-                    className="w-full flex items-center justify-center py-2"
-                    onClick={() => setExpanded(false)}
-                  >
-                    <IcCollapse className="text-gray-400" size={18} />
-                  </button>
-                </>
-              ) : (
-                <>
-                  {/* First bound card (compact) */}
-                  {boundCards.length > 0 && (
-                    <button
-                      className="w-full flex items-center justify-between px-4 py-3 border-b border-gray-100"
-                      onClick={() => handleSelectMethod(boundCards[0].id)}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <IcBuilding className="text-app-primary" size={18} />
-                        <span className="text-gray-900 text-sm">{localizeBankName(boundCards[0].bankName, isEnglish)} {isEnglish ? `(${boundCards[0].last4})` : `（${boundCards[0].last4}）`}</span>
-                      </div>
-                      {selectedMethodId === boundCards[0].id && <CheckIcon size={16} />}
-                    </button>
-                  )}
-
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-                    <div className="flex items-center gap-2.5">
-                      <IcWallet className="text-gray-400" size={18} />
-                      <span className="text-gray-500 text-sm">{s.payment_password_modal_add_bank_card}</span>
-                    </div>
-                    <IcNavForward className="text-gray-400" size={14} />
-                  </div>
-
-                  {/* Expand button */}
-                  <button
-                    className="w-full flex items-center justify-center py-2"
-                    onClick={() => setExpanded(true)}
-                  >
-                    <IcExpand className="text-gray-400" size={18} />
-                  </button>
-                </>
-              )}
+            <div className="mb-4 w-full rounded-lg bg-gray-50">
+              {options.map(m => <button key={m.id} data-method={m.id} disabled={!enough(m.funds)}
+                className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-sm disabled:opacity-50"
+                onClick={() => { input(''); setSelectedMethodId(m.id); }}>
+                {m.id === 'balance' ? <IcWallet size={18} /> : <IcBuilding size={18} />}
+                <span className="flex-1 text-left">{m.label}</span>
+                {!enough(m.funds) ? s.cashier_insufficient_balance : m.id === selectedMethodId && <CheckIcon/>}
+              </button>)}
+              <button className="flex w-full items-center justify-between px-4 py-3 text-sm text-app-primary"
+                onClick={() => setBinding(true)}>{isEnglish ? 'Add a bank card' : '添加银行卡'}<IcNavForward size={16}/></button>
             </div>
 
-            <PayPinCapture value={password} onChange={input} />
+            {payable ? <PayPinCapture value={password} onChange={input} /> :
+              <p className="text-sm text-gray-500">{isEnglish ? 'Choose another method' : '请选择其他付款方式或添加银行卡'}</p>}
             <div className="h-6 mt-2">
               {error && <div role="alert" className="text-[#FF3B30] text-sm">{s.incorrect_payment_password}</div>}
             </div>
@@ -202,7 +122,7 @@ export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
         </div>
 
         {/* Keypad — always visible, pinned at bottom */}
-        <div className="bg-[#D2D5DB] p-1.5 grid grid-cols-3 gap-1.5 flex-shrink-0">
+        <div style={payable ? undefined : { display: 'none' }} className="bg-[#D2D5DB] p-1.5 grid grid-cols-3 gap-1.5 flex-shrink-0">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
             <button
               key={num}
@@ -215,7 +135,7 @@ export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
               {num}
             </button>
           ))}
-          <div className="bg-[#D2D5DB]"></div>
+          <div style={payable ? undefined : { display: 'none' }} className="bg-[#D2D5DB]"></div>
           <button
             {...bindTap<HTMLButtonElement>(
               { kind: 'action', id: `${actionPrefix}.keypad.press` },

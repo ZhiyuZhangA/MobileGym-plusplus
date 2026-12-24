@@ -4,6 +4,7 @@ import ContentResolver from '../ContentResolver';
 import { createOsStore } from '../createOsStore';
 import type { ContentUri, ContentValues, Cursor } from '../types/content';
 import * as MediaService from '../MediaService';
+import * as files from '../FileSystemService';
 import BroadcastBus, { ACTION_MEDIA_SCANNER_SCAN_FILE } from '../BroadcastBus';
 import { now as timeNow } from '../TimeService';
 import mediaDefaults from './defaults/media.json';
@@ -15,6 +16,8 @@ export interface MediaProviderState {
 const runtimeImages: MediaItem[] = [];
 
 function mergeById(primary: MediaItem[], secondary: MediaItem[]): MediaItem[] {
+  // A managed phone already contains saved images. Runtime objects can outlive a snapshot or deletion.
+  if (files.isManaged()) return secondary;
   const out: MediaItem[] = [];
   const seen = new Set<string>();
   for (const item of [...primary, ...secondary]) {
@@ -54,7 +57,9 @@ export class MediaProvider extends ContentProvider {
   query(uri: ContentUri, _projection?: string[]): Cursor<any> {
     const parsed = ContentResolver.parseUri(uri);
     const path = parsed.path;
-    const favorites = new Set(useMediaProviderStore.getState().favorites || []);
+    const favorites = new Set(files.isManaged()
+      ? files.getMediaFiles().filter(node => node.favorite).map(node => node.path)
+      : useMediaProviderStore.getState().favorites || []);
 
     if (path === '/images' || path === '/images/') {
       const images = mergeById(runtimeImages, MediaService.getMediaItems({ type: 'image' }));
@@ -128,7 +133,7 @@ export class MediaProvider extends ContentProvider {
       path,
     };
 
-    runtimeImages.unshift(item);
+    if (!files.isManaged()) runtimeImages.unshift(item);
     BroadcastBus.sendBroadcast({
       action: ACTION_MEDIA_SCANNER_SCAN_FILE,
       extras: { id: item.id, uri: item.uri, path: item.path },
@@ -148,6 +153,10 @@ export class MediaProvider extends ContentProvider {
     if (!item) return 0;
     if ('favorite' in values) {
       const shouldFavorite = Boolean(values.favorite);
+      if (files.isManaged()) {
+        files.markMediaFavorites([item.path], shouldFavorite);
+        return 1;
+      }
       (useMediaProviderStore.setState as any)((state: MediaProviderState) => {
         const next = new Set(state.favorites);
         if (shouldFavorite) {

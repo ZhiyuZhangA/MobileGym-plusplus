@@ -26,6 +26,8 @@ function keyOf(el: HTMLElement, host: HTMLElement) {
 function regions(host: HTMLElement) {
   const result = new Map<string, HTMLElement>();
   for (const el of host.querySelectorAll<HTMLElement>('[data-scroll-container], [class*="overflow-"], [style*="overflow"]')) {
+    // Wheel pickers restore their offsets from the selected value, including the wrap prefix.
+    if (el.dataset.scrollManaged === 'value') continue;
     // Persistent tab layouts keep several "main" containers mounted, only one is visible.
     if ((el.dataset.scrollContainer || el.scrollLeft || el.scrollTop) && el.getClientRects().length) {
       result.set(keyOf(el, host), el);
@@ -61,7 +63,7 @@ function sample(id: string) {
 export function listenForScroll(report: () => void) {
   document.addEventListener('scroll', event => {
     const el = event.target;
-    if (!(el instanceof HTMLElement) || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+    if (!(el instanceof HTMLElement) || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el.dataset.scrollManaged === 'value') return;
     const host = el.closest<HTMLElement>('[id^="activity-container-"]');
     if (!host) return;
     const id = host.id.slice(prefix.length);

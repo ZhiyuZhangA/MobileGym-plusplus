@@ -1,3 +1,5 @@
+import { usePageState } from '@/os/hooks/usePageState';
+import { notesDrafts } from '../backend';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { IcSettings, IcDelete, IcCheck, IcSearch } from '../res/icons';
 import { SIMULATOR_CONFIG } from '@/os/data';
@@ -24,9 +26,10 @@ const SwipeTodoItem: React.FC<{
   completed: boolean;
   open: boolean;
   setOpen: (open: boolean) => void;
+  onEdit?: () => void;
   onToggle: () => void;
   onDelete: () => void;
-}> = ({ id, text, completed, open, setOpen, onToggle, onDelete }) => {
+}> = ({ id, text, completed, open, setOpen, onToggle, onDelete, onEdit }) => {
   const s = useAppStrings(strings, stringsEn);
   const startXRef = useRef<number | null>(null);
   const baseOffsetRef = useRef(0);
@@ -103,6 +106,7 @@ const SwipeTodoItem: React.FC<{
           key={id}
           onClick={() => {
             if (open) setOpen(false);
+            else if (!capturedRef.current) onEdit?.();
           }}
           className={[
             'w-full text-left rounded-[16px] px-5 py-4 shadow-[0_1px_0_rgba(0,0,0,0.04)]',
@@ -186,13 +190,13 @@ export const TodoListPage: React.FC = () => {
     }))
   );
   const s = useAppStrings(strings, stringsEn);
-  const [isAdding, setIsAdding] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = usePageState('isAdding', false);
+  const [draft, setDraft] = notesDrafts.useDraftField(['todo'], 'text', '');
+  const [editingId, setEditingId] = usePageState<string | null>('editingId', null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [completedCollapsed, setCompletedCollapsed] = useState(false);
-  const [query, setQuery] = useState('');
+  const [openId, setOpenId] = usePageState<string | null>('openId', null);
+  const [completedCollapsed, setCompletedCollapsed] = usePageState('completedCollapsed', false);
+  const [query, setQuery] = notesDrafts.useDraftField(['todoSearch'], 'query', '');
 
   const topPad = statusBarHeight + 18;
   const tabBarHeight = 64 + bottomGestureHeight;
@@ -207,40 +211,22 @@ export const TodoListPage: React.FC = () => {
     return partitionVisibleTodos(todos, query, editingId);
   }, [todos, query, editingId]);
 
-  const handleDraftChange = (text: string) => {
-    setDraft(text);
-    const normalized = normalizeTodoText(text);
-    if (editingId == null) {
-      if (normalized) {
-        const created = addTodo(normalized);
-        setEditingId(created.id);
-      }
-    } else {
-      updateTodoText(editingId, normalized);
-    }
-  };
-
-  const commitDraft = () => {
-    const normalized = normalizeTodoText(draft);
-    if (editingId != null) {
-      if (!normalized) {
-        deleteTodo(editingId);
-      } else {
-        updateTodoText(editingId, normalized);
-      }
-    }
-    setEditingId(null);
-    setDraft('');
-    setIsAdding(false);
-  };
-
+  const handleDraftChange = setDraft;
   const cancelDraft = () => {
-    if (editingId != null) {
-      deleteTodo(editingId);
-    }
     setEditingId(null);
     setDraft('');
     setIsAdding(false);
+  };
+  const submitted = useRef(false);
+  const commitDraft = () => {
+    if (submitted.current) return;
+    submitted.current = true;
+    const text = normalizeTodoText(draft);
+    if (text) notesDrafts.commitDraft(['todo'], () => {
+      if (editingId) updateTodoText(editingId, text);
+      else addTodo(text);
+    });
+    cancelDraft();
   };
 
   return (
@@ -308,6 +294,12 @@ export const TodoListPage: React.FC = () => {
                 id={t.id}
                 text={t.text}
                 completed={false}
+              onEdit={() => {
+                submitted.current = false;
+                setEditingId(t.id);
+                setDraft(t.text);
+                setIsAdding(true);
+              }}
                 open={openId === t.id}
                 setOpen={(open) => setOpenId(open ? t.id : null)}
                 onToggle={() => toggleTodo(t.id)}
@@ -365,7 +357,8 @@ export const TodoListPage: React.FC = () => {
       <button
         onClick={() => {
           if (isAdding) return;
-          setIsAdding(true);
+          submitted.current = false;
+            setIsAdding(true);
           setDraft('');
           setEditingId(null);
           setOpenId(null);

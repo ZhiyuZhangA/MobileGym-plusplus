@@ -19,12 +19,22 @@ export interface Conversation {
     messageCount?: number;
 }
 
+/** Business context of a verification SMS delivered to this device. */
+export interface SmsVerification {
+    sourceApp: string;
+    purpose: string;
+    recipient: string;
+    cardLast4: string;
+}
+
 /** Individual message in a conversation */
 export interface Message {
+    attachment?: { name:string; mimeType:string; content:string; bytes:number };
     id: string;
     content: string;
     timestamp: string;
     isOutgoing: boolean;
+    verification?: SmsVerification;
     status?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 }
 

@@ -1,3 +1,5 @@
+import { FileBadge } from './LocalFiles';
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useI18n } from '../i18n';
 import { COMPOSER_TOOLS, FORMAT_TOOLS } from '../constants';
@@ -50,13 +52,14 @@ const Composer: React.FC<{
   hideTools = [],
 }) => {
   const { t } = useI18n();
-  const [engaged, setEngaged] = React.useState(false);
+  const [engaged, setEngaged] = usePageState('composerEngaged', false);
   const showTools = engaged || value.trim().length > 0 || Boolean(attachment) || editing;
   const canSend = value.trim().length > 0 || Boolean(attachment);
 
   return (
     <div
       data-keep-keyboard="true"
+      onMouseDownCapture={e => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
       className="flex-shrink-0 border-t border-[#EAEAEA] bg-white px-3 pb-2 pt-2"
     >
       {aboveRow}
@@ -73,7 +76,7 @@ const Composer: React.FC<{
 
       {attachment && (
         <div className="mb-1.5 flex items-center gap-2">
-          {attachment.uri ? (
+          {attachment.kind === 'file' ? <FileBadge file={attachment} /> : attachment.uri ? (
             attachment.uri.startsWith('/') ? (
               <AsyncFsImage
                 path={attachment.uri}

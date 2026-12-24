@@ -12,7 +12,7 @@ import { useActivityContext } from '@/os/ActivityContext';
 import { useLocale } from '@/apps/Alipay/locale';
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import { localizeBankName } from '../utils/localizeBankName';
-import { DefaultAvatar } from '../components/DefaultAvatar';
+import { AddBankCardPage } from './AddBankCardPage';
 import type { AlipayUserInfo } from '../types';
 import { PayPinCapture } from '@/os/components/PayPinCapture';
 import { usePageState } from '@/os/hooks/usePageState';
@@ -51,19 +51,17 @@ export const CashierPage: React.FC = () => {
   const orderId = intentData?.orderId ?? undefined;
   const payable = Number(amount) || 0;
 
-  const maskedPhone = userInfo?.phone
-    ? `${userInfo.phone.slice(0, 3)}******${userInfo.phone.slice(-2)}`
-    : '';
-
-  const methods = [
-    { id: 'huabei', name: s.huabei, icon: '花', funds: huabei, color: '#1677FF' },
-    { id: 'yuebao', name: s.cashier_yuebao, icon: '余', funds: yuebao, color: '#FF6E30' },
+  const [binding, setBinding] = usePageState('binding', false);
+  const cards = bankCards.filter(c => c.bound).map(c => ({
+    id: c.id, name: localizeBankName(c.bankName, isEnglish) + '(' + c.last4 + ')',
+    icon: '银', funds: c.available, color: '#1666ad',
+  }));
+  const tools = [
     { id: 'balance', name: s.account_balance, icon: '支', funds: balance.total, color: '#1677FF' },
-    ...bankCards.filter(c => c.bound).map(c => ({
-      id: c.id, name: localizeBankName(c.bankName, isEnglish) + '(' + c.last4 + ')',
-      icon: '银', funds: c.available, color: '#00B578',
-    })),
+    { id: 'yuebao', name: s.cashier_yuebao, icon: '余', funds: yuebao, color: '#FF6E30' },
   ];
+  const credit = [{ id: 'huabei', name: s.huabei, icon: '花', funds: huabei, color: '#1677FF' }];
+  const methods = [...cards, ...tools, ...credit];
   const enough = (m: typeof methods[number]) =>
     payable > 0 && Math.round(m.funds * 100) >= Math.round(payable * 100);
   const [selectedMethodId, setSelectedMethodId] = usePageState('selectedMethodId', methods.find(enough)?.id ?? '');
@@ -107,14 +105,15 @@ export const CashierPage: React.FC = () => {
     if (!selected) return;
     setBusy(true);
     try {
-      if (getPhoneId() && merchantName === '淘宝') {
+      const travel = merchantName === '携程旅行';
+      if (getPhoneId() && (merchantName === '淘宝' || travel)) {
         captureClock();
         await backendWritten();
-        const result = await callBackend('PUT', 'alipay/pay', {
+        const result = await callBackend('PUT', travel ? 'alipay/ctrip/pay' : 'alipay/pay', {
           orderId, amount: payable, methodId: selected.id, password: pin,
           fromCheckout: intentData?.fromCheckout ?? false,
         });
-        await refreshData(['alipay', 'taobao']);
+        await refreshData(['alipay', travel ? 'ctrip' : 'taobao']);
         if (result.error) {
           if (result.error === 'WRONG_PASSWORD') rejectPin(pin);
           else setError(result.error);
@@ -169,8 +168,38 @@ export const CashierPage: React.FC = () => {
     </svg>
   );
 
+  const group = (title: string, rows: typeof methods, add = false) => (
+    <section className="mt-3 rounded-2xl bg-white p-2">
+      <h3 className="px-2 pb-1 pt-1 text-sm text-gray-500">{title}</h3>
+      {rows.map(method => (
+        <button key={method.id} data-method={method.id} disabled={!enough(method)}
+          aria-pressed={selected?.id === method.id}
+          className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left aria-pressed:bg-blue-50 disabled:opacity-50 disabled:grayscale"
+          onClick={() => setSelectedMethodId(method.id)}>
+          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold text-white"
+            style={{ backgroundColor: method.color }}>{method.icon}</span>
+          <span className="flex-1 text-[15px] font-medium text-gray-900"><span>{method.name}</span>
+            <span className="block text-xs font-normal text-gray-500">
+              {!enough(method) && (method.id === 'huabei' && !isEnglish ? '额度不足 · ' : s.cashier_insufficient_balance + ' · ')}
+              {isEnglish ? 'Available' : '可用'} ¥{method.funds.toFixed(2)}
+            </span>
+          </span>
+          {selected?.id === method.id && <CheckIcon />}
+        </button>
+      ))}
+      {add && <button onClick={() => setBinding(true)} className="flex w-full items-center gap-3 px-2 py-3 text-left font-medium">
+        <span className="w-6 text-center text-xl text-app-primary">＋</span>
+        <span>{isEnglish ? 'Add a bank card' : '添加银行卡'}</span><span className="ml-auto text-gray-400">›</span>
+      </button>}
+    </section>
+  );
+
+  if (binding) return <AddBankCardPage close={card => {
+    setBinding(false);
+    if (card && Math.round(card.available * 100) >= Math.round(payable * 100)) setSelectedMethodId(card.id);
+  }} />;
   return (
-    <div className="w-full h-full bg-[#EDF3FC] flex flex-col">
+    <div className="flex h-full w-full flex-col justify-end bg-[#232d42] text-gray-900">
       {/* Cancel confirmation dialog */}
       {cancelDialogOpen && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40">
@@ -197,96 +226,41 @@ export const CashierPage: React.FC = () => {
         </div>
       )}
 
-      {/* User info area at top */}
-      {!isPasswordModalVisible && (
-        <div className="flex-shrink-0 flex flex-col items-center pt-14 pb-6">
-          <div className="w-[48px] h-[48px] rounded-lg overflow-hidden bg-white mb-2 shadow-sm">
-            {userInfo?.avatar ? (
-              <img src={userInfo.avatar} className="w-full h-full object-cover" alt="" />
-            ) : (
-              <DefaultAvatar iconSize={24} />
-            )}
-          </div>
-          <span className="text-[15px] text-[#303C50]">{maskedPhone}</span>
-        </div>
-      )}
-
-      {/* White payment card */}
-      <div className={`flex-1 bg-white rounded-t-[20px] flex flex-col overflow-hidden ${isPasswordModalVisible ? 'mt-12' : ''}`}>
-        <div className={`flex-1 px-5 pt-4 pb-2 ${isPasswordModalVisible ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-          {/* Header */}
-          <div className="flex items-center justify-between mb-3 relative">
-            <button disabled={busy} aria-label={isEnglish ? 'Close' : '关闭收银台'} onClick={handleClose} className="p-1 -ml-1">
-              <IcClose size={20} className="text-gray-400" />
+      <div className={`flex min-h-0 flex-col overflow-hidden rounded-t-[28px] bg-gradient-to-b from-[#e9f4ff] to-[#f6f7fa] ${isPasswordModalVisible ? 'max-h-[94%]' : 'h-[93%]'}`}>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2 pt-3">
+          <div className="relative flex h-8 items-center justify-center text-sm">
+            <button disabled={busy} aria-label={isEnglish ? 'Close' : '关闭收银台'} onClick={handleClose} className="absolute left-0 p-1">
+              <IcClose size={22} />
             </button>
-            {isPasswordModalVisible && (
-              <span className="text-[16px] font-medium text-[#333] absolute left-1/2 -translate-x-1/2">
-                {s.enter_payment_password}
-              </span>
-            )}
-            <button
-              disabled={busy || (!isPasswordModalVisible && !selected)}
-              {...(isPasswordModalVisible ? { onClick: () => back() } : selected ? bindTap<HTMLButtonElement>('cashier.password.open') : {})}
-              className="text-[14px] text-[#1677FF] disabled:text-gray-400"
-            >
-              {isPasswordModalVisible ? (isEnglish ? 'Change' : '更换方式') : s.cashier_use_password}
-            </button>
+            {isPasswordModalVisible ? s.enter_payment_password : merchantName}
           </div>
-
-          {/* Merchant + Amount */}
-          <div className="text-center mb-3">
-            <div className="text-[14px] text-[#333]">{merchantName}</div>
-            {intentData?.installmentCount && <div className="mt-1 text-sm text-[#1677ff]">
-              第 1 / {intentData.installmentCount} 期 · 订单总额 ¥{Number(intentData.total).toFixed(2)}
-            </div>}
-            <div className="flex items-baseline justify-center mt-1">
-              <span className="text-[18px] font-bold text-gray-900 mr-0.5">¥</span>
-              <span className="text-[36px] font-bold text-gray-900 leading-tight">
-                {Number(amount).toFixed(2)}
-              </span>
-            </div>
+          <div className="my-3 text-center text-[42px] font-semibold leading-tight">
+            <span className="mr-1 text-2xl">¥</span>{payable.toFixed(2)}
           </div>
-
-          {/* Account + Order info — 行间无分割线 */}
-          <div className="pt-3 mt-2">
-            <div className="flex justify-between py-2">
-              <span className="text-[13px] text-[#999]">{s.cashier_account}</span>
-              <span className="text-[13px] text-[#333]">{maskedPhone}</span>
-            </div>
-            {subject && (
-              <div className="flex justify-between py-2">
-                <span className="text-[13px] text-[#999]">{s.order_info}</span>
-                <span className="text-[13px] text-[#333] max-w-[72%] truncate">{subject}</span>
-              </div>
-            )}
-          </div>
-
+          {intentData?.installmentCount && <div className="text-center text-sm text-blue-600">
+            第 1 / {intentData.installmentCount} 期 · 订单总额 ¥{Number(intentData.total).toFixed(2)}
+          </div>}
+          {subject && <div className="my-4 flex items-center gap-4 text-sm">
+            <span className="shrink-0 text-gray-500">{isEnglish ? 'Item' : '商品'}</span>
+            <span className="truncate font-medium">{subject}</span>
+          </div>}
           {isPasswordModalVisible ? (
-            <div className="text-center text-sm text-gray-500 py-2">{selected?.name ?? s.cashier_insufficient_balance}</div>
-          ) : (
-            <div className="-mx-2 mt-3 rounded-xl bg-[#F8F8F8] border border-gray-100 px-4 divide-y divide-gray-100">
-              {methods.map(method => (
-                <button key={method.id} data-method={method.id} disabled={!enough(method)}
-                  className="w-full flex items-center gap-3 py-2.5 text-left active:bg-gray-200/60 disabled:grayscale disabled:opacity-50 disabled:cursor-not-allowed"
-                  onClick={() => setSelectedMethodId(method.id)}>
-                  <span className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[13px] font-bold"
-                    style={{ backgroundColor: method.color }}>{method.icon}</span>
-                  <span className="flex-1 text-[15px] text-[#333]">{method.name}
-                    <span className="block text-xs text-gray-500">
-                      {enough(method) ? (isEnglish ? 'Available' : '可用') + ' ¥' + method.funds.toFixed(2)
-                        : method.id === 'huabei' && !isEnglish ? '额度不足' : s.cashier_insufficient_balance}
-                    </span>
-                  </span>
-                  {selected?.id === method.id && <CheckIcon />}
-                </button>
-              ))}
-            </div>
-          )}
+            <button onClick={() => back()} disabled={busy} className="w-full rounded-2xl bg-white p-2 text-left">
+              <span className="flex items-center justify-between rounded-xl bg-blue-50 px-4 py-4 font-medium">
+                {selected?.name ?? s.cashier_insufficient_balance}<CheckIcon/>
+              </span>
+              <span className="mt-2 block text-center text-xs text-gray-500"><span>{isEnglish ? 'Change' : '更换方式'}</span> ﹀</span>
+            </button>
+          ) : <>
+            {group(isEnglish ? 'BankCard' : '银行卡', cards, true)}
+            {group(isEnglish ? 'Payment tools' : '支付工具', tools)}
+            {group(isEnglish ? 'Credit Loan' : '信用支付', credit)}
+          </>}
 
           {/* Password dots (only visible when modal is open) */}
           {isPasswordModalVisible && (
             <div className="mt-8" data-keep-keyboard>
-              <PayPinCapture value={password} onChange={input} />
+              <PayPinCapture boxed value={password} onChange={input} />
               {/* Error message space */}
               <div className="h-6 mt-1 flex items-center justify-center">
                 {error && <span role="alert" className="text-[#FF3B30] text-sm">
@@ -300,7 +274,7 @@ export const CashierPage: React.FC = () => {
 
         {/* Bottom Area */}
         {!isPasswordModalVisible ? (
-          <div className="flex-shrink-0 px-5 pb-5 pt-2">
+          <div className="flex-shrink-0 px-12 pb-5 pt-2">
             <button
               disabled={!selected}
               className="w-full py-3.5 rounded-full bg-[#1677FF] text-white font-medium text-[16px] active:bg-[#1266D9] disabled:bg-gray-300"

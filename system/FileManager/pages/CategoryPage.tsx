@@ -9,14 +9,14 @@ import { IcNavBack, IcFile, IcVideo } from '../res/icons';
 import { FSNode } from '../../../os/types';
 import * as FileSystem from '../../../os/FileSystemService';
 import { AsyncImage } from '../components/AsyncImage';
-import { getFileIcon, getFileIconColor } from '../utils/fileUtils';
+import { getFileIcon, getFileIconColor, isTextPreviewableFile, isPdfPreviewableFile } from '../utils/fileUtils';
 import { useFileManagerGestures } from '../hooks/useFileManagerGestures';
 import { strings } from '../res/strings';
 import { stringsEn } from '../res/strings.en';
 import { useAppStrings } from '@/os/useAppStrings';
 export const CategoryPage: React.FC = () => {
   const { category } = useParams<{ category: string }>();
-  const { bindBack } = useFileManagerGestures();
+  const { bindBack, go } = useFileManagerGestures();
   const [items, setItems] = useState<FSNode[]>([]);
   const s = useAppStrings(strings, stringsEn);
 
@@ -36,6 +36,8 @@ export const CategoryPage: React.FC = () => {
       files = FileSystem.getMediaFiles('video');
     } else if (category === 'audio') {
       files = FileSystem.getMediaFiles('audio');
+    } else if (category === 'documents') {
+      files = FileSystem.searchFiles('', { type: 'file' }).filter(file => isTextPreviewableFile(file) || isPdfPreviewableFile(file));
     } else {
       files = FileSystem.searchFiles('', { mimeType: categoryInfo.mimePrefix, type: 'file' });
     }
@@ -114,10 +116,14 @@ export const CategoryPage: React.FC = () => {
             {items.map(item => {
               const Icon = getFileIcon(item);
               const iconColor = getFileIconColor(item);
+              const target = isPdfPreviewableFile(item) ? 'file.pdf.open' : isTextPreviewableFile(item) ? 'file.text.open' : null;
               
               return (
                 <div
                   key={item.id}
+                  role={target ? 'button' : undefined}
+                  data-action={target ?? undefined}
+                  onClick={() => { if (target) go(target, { path: item.path }); }}
                   className="flex items-center gap-4 px-4 py-3"
                 >
                   <div className="w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center">

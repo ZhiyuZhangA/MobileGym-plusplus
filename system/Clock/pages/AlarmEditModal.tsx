@@ -1,3 +1,4 @@
+import { clockDrafts } from '../backend';
 import React, { useState } from 'react';
 import type { Alarm } from '../types';
 import { strings } from '../res/strings';
@@ -14,8 +15,8 @@ export const AlarmEditModal: React.FC<{
   onMoreSettings: (hour: number, minute: number) => void;
 }> = ({ alarm, onClose, onSave, onMoreSettings }) => {
   const s = useAppStrings(strings, stringsEn);
-  const [hour, setHour] = useState(alarm.hour);
-  const [minute, setMinute] = useState(alarm.minute);
+  const [hour, setHour] = clockDrafts.useDraftField(['alarms', alarm.id], 'hour', alarm.hour);
+  const [minute, setMinute] = clockDrafts.useDraftField(['alarms', alarm.id], 'minute', alarm.minute);
   const now = getDate();
   const tempAlarm: Alarm = { ...alarm, hour, minute };
   const countdownText = formatCountdownText(getNextTrigger(tempAlarm, now), now.getTime(), s.alarm_rings_in_hours_infix, s.alarm_rings_in_minutes_suffix);

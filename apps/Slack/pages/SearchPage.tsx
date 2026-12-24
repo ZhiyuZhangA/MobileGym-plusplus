@@ -1,3 +1,4 @@
+import { slackDrafts } from '../backend';
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSlackGestures } from '../hooks/useSlackGestures';
@@ -27,7 +28,7 @@ const SearchPage: React.FC = () => {
   const { bindTap, action, bindInput, go } = useSlackGestures();
   const { t } = useI18n();
   const [params] = useSearchParams();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = slackDrafts.useDraftField(['search'], 'query', '');
 
   const history = useSlackStore((s) => s.searchHistory);
   const conversations = useSlackStore((s) => s.conversations);

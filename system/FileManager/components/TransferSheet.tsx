@@ -1,3 +1,4 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { FSNode } from '@/os/types';
 import * as FileSystem from '@/os/FileSystemService';
@@ -36,15 +37,14 @@ export const TransferSheet: React.FC<TransferSheetProps> = ({
   onCreatedFolder,
 }) => {
   const s = useAppStrings(strings, stringsEn);
-  const [currentPath, setCurrentPath] = useState(ROOT_PATH);
+  const [currentPath, setCurrentPath] = usePageState('transferPath', ROOT_PATH);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef({ startY: 0 });
   const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
-    setCurrentPath(ROOT_PATH);
+    if (!open) setCurrentPath(ROOT_PATH);
     setDragOffset(0);
   }, [open]);
 
@@ -115,7 +115,7 @@ export const TransferSheet: React.FC<TransferSheetProps> = ({
     if (!name) return;
     const path = `${currentPath}/${name}`;
     if (!FileSystem.exists(path)) {
-      await FileSystem.createDirectory(path);
+      await FileSystem.createDirectory(path, true);
       onCreatedFolder?.();
     }
     onCloseCreateFolder();

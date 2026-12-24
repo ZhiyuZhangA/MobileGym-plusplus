@@ -1,3 +1,4 @@
+import {addSystemDays, dateFromMonthDay, formatMonthDay, monthStart, startOfSystemDay} from './travelDate';
 import type { Flight } from '../types';
 import * as TimeService from '@/os/TimeService';
 
@@ -15,7 +16,7 @@ function dayOf(date: string): number {
 
 /** Deterministic mock inventory: schedules and fares vary by travel date. */
 export function isFlightAvailableOn(flight: Flight, date: string): boolean {
-  return (hash(flight.id) + dayOf(date)) % 4 !== 0;
+  return canDepart(flight,date) && (hash(flight.id) + dayOf(date)) % 4 !== 0;
 }
 
 export function flightPriceOn(flight: Flight, date: string): number {
@@ -24,12 +25,21 @@ export function flightPriceOn(flight: Flight, date: string): number {
 }
 
 export function nearbyFlightDates(date: string): string[] {
-  const [month, day] = date.split('-').map(Number);
-  const now = TimeService.getDate();
-  const selected = TimeService.fromLocalParts(now.getFullYear(), (month || now.getMonth() + 1) - 1, day || now.getDate());
-  return Array.from({ length: 5 }, (_, index) => {
-    const candidate = TimeService.fromTimestamp(selected.getTime());
-    candidate.setDate(candidate.getDate() + index - 2);
-    return `${String(candidate.getMonth() + 1).padStart(2, '0')}-${String(candidate.getDate()).padStart(2, '0')}`;
-  });
+  const start = addSystemDays(-2,dateFromMonthDay(date));
+  const first = start < startOfSystemDay() ? startOfSystemDay() : start;
+  return Array.from({length:5}, (_,i)=>formatMonthDay(addSystemDays(i,first)));
 }
+
+export function canDepart(flight: Flight, date: string) {
+  const day = dateFromMonthDay(date);
+  const [hour, minute] = flight.depart.split(':').map(Number);
+  const clock = TimeService.calendarParts();
+  return formatMonthDay(day) === date && day < monthStart(4) &&
+    (day > startOfSystemDay() || hour*60 + minute > clock.hour*60 + clock.minute);
+}
+
+export const flightAddons = [
+  {id:'none', label:'不购买增值服务', price:0, desc:''},
+  {id:'delay', label:'金牌延误服务', price:40, desc:'延误30分钟起赔付'},
+  {id:'combo', label:'延误+行李组合', price:68, desc:'延误+行李丢失赔付'},
+];

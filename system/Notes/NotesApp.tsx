@@ -1,3 +1,4 @@
+import { describeNotesPage } from './backend';
 import React, { useContext, useCallback, useEffect, useRef } from 'react';
 import {
   MemoryRouter,
@@ -61,7 +62,7 @@ const NotesNavigationHandler: React.FC = () => {
   }, [back, go, location.pathname, navigator]);
 
   useAppNavigationHandler('notes', {
-    onBack: handleBackPress,
+    onBack: handleBackPress, describePage: describeNotesPage,
     onNavigate: (path, navigateToPath) => {
       const normalized = path.startsWith('/') ? path : `/${path}`;
       navigateToPath(normalized);

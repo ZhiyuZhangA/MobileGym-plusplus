@@ -1,3 +1,4 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useCtripStore } from '../state';
@@ -15,7 +16,7 @@ export default function HotelRoomPage() {
   const { bindTap } = useCtripGestures();
   const hotels = useCtripStore((st) => st.hotels);
   const hotel = hotels.find((h) => h.id === id);
-  const [filter, setFilter] = React.useState(s.t('不限'));
+  const [filter, setFilter] = usePageState('filter', s.t('不限'));
 
   const rooms = React.useMemo(() => {
     if (!hotel) return [];

@@ -1,3 +1,5 @@
+import { describeFiles } from '../backend';
+import { useSnapshotFocus } from '@/os/hooks/useSnapshotFocus';
 /**
  * FileManager Navigation Handler
  *
@@ -11,7 +13,8 @@ import { useAppNavigationHandler } from '../../../os/hooks/useAppNavigationHandl
 import { AppNavigatorRegistry } from '../../../os/AppNavigatorRegistry';
 import { useActivityContext } from '../../../os/ActivityContext';
 
-export const FileManagerNavigationHandler: React.FC = () => {
+export const FileManagerNavigationHandler: React.FC<React.PropsWithChildren> = ({ children }) => {
+  const focus = useSnapshotFocus();
   const navigate = useNavigate();
   const { navigator } = React.useContext(UNSAFE_NavigationContext);
   const { activityId } = useActivityContext();
@@ -25,7 +28,7 @@ export const FileManagerNavigationHandler: React.FC = () => {
     return false;
   }, [navigate, navigator]);
 
-  useAppNavigationHandler('file_manager', { onBack: handleBack });
+  useAppNavigationHandler('file_manager', { onBack: handleBack, describePage: describeFiles });
 
   // Activity-level navigator 注册：用于 OS 在 foreign-task push 时（如 Settings 调用
   // ACTION_VIEW + type=inode/directory 把 FileManager Activity 推到 Settings task 上）通过
@@ -42,5 +45,5 @@ export const FileManagerNavigationHandler: React.FC = () => {
     };
   }, [activityId, handleBack, navigate]);
 
-  return null;
+  return <div className="h-full" {...focus}>{children}</div>;
 };

@@ -1,6 +1,7 @@
 import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import React from 'react';
-import { useSearchParams } from 'react-router-dom';
+import type { ChatMessage } from '../types';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { IcNavBack, IcMoreHorizontal, IcMic, IcAdd, IcSmile, IcTransfer } from '../res/icons';
 import { useAlipayStore } from '../state';
 import { useTransferChats } from '../hooks/useTransferChats';
@@ -31,6 +32,31 @@ function formatMsgTime(ts: number, isEnglish: boolean): string {
   return isEnglish ? `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${hm}` : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
 }
 
+function TransferCard({ message, english }: { message: ChatMessage; english: boolean }) {
+  const navigate = useNavigate();
+  const sent = message.senderId === 'self';
+  const title = sent ? (english ? 'Sent to them' : '转账给对方') : (english ? 'Received' : '收到转账');
+  const note = message.note && message.note !== '转账' ? message.note : '';
+  return (
+    <button type="button" data-transfer={sent ? 'out' : 'in'}
+      onClick={() => navigate('/bill/detail/' + encodeURIComponent(message.billId!))}
+      className="w-[68%] overflow-hidden rounded-xl bg-gradient-to-br from-[#ffab36] to-[#fa891c] text-left text-white shadow-sm active:opacity-90">
+      <span className="flex items-center gap-3 px-3 py-4">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/90">
+          <IcTransfer size={22} className="text-white" />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-xl font-semibold leading-tight">¥{message.amount!.toFixed(2)}</span>
+          <span className="mt-1 block truncate text-xs">{title}{note && ' · ' + note}</span>
+        </span>
+      </span>
+      <span className="flex items-center justify-between border-t border-white/25 px-3 py-1.5 text-xs">
+        {english ? 'Alipay Transfer' : '支付宝转账'}<span>{english ? 'Details' : '查看详情'} ›</span>
+      </span>
+    </button>
+  );
+}
+
 export const ChatPage: React.FC = () => {
   const s = useAlipayStrings();
   const locale = useLocale();
@@ -55,11 +81,11 @@ export const ChatPage: React.FC = () => {
     : null;
 
   React.useEffect(() => {
-    if (convId && !isRestoringPage(activityId)) markConversationRead(convId);
+    if (conv && !isRestoringPage(activityId)) markConversationRead(conv);
   }, [activityId, convId, markConversationRead]);
   const title = conv?.name || contactData?.name || s.chat;
   const peerAvatar = conv?.avatar || contactData?.avatar || '';
-  const history = React.useMemo(() => {
+  const history = React.useMemo<ChatMessage[]>(() => {
     const existing = chatHistory[convId] || [];
     if (existing.length > 0) return existing;
     if (!conv?.lastContent) return [];
@@ -121,32 +147,26 @@ export const ChatPage: React.FC = () => {
                         {formatMsgTime(msg.timestamp, isEnglish)}
                 </div>
               )}
-              {isMe ? (
-                <div className="flex items-start justify-end mb-4">
-                  <div className="bg-app-primary p-3 rounded-xl rounded-tr-none max-w-[70%] shadow-sm mr-3">
-                    {msg.type === 'image' ? <ChatPhoto id={msg.screenshotId} /> : <div className="text-base text-white">{msg.content}</div>}
-                  </div>
-                  <div className="w-10 h-10 rounded-lg bg-gray-200 overflow-hidden flex-shrink-0">
+              <div className={`mb-4 flex items-start gap-3 ${isMe ? 'flex-row-reverse' : ''}`}>
+                {isMe ? (
+                  <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-gray-200">
                     <DefaultAvatar iconSize={20} />
                   </div>
-                </div>
-              ) : (
-                <div className="flex items-start mb-4">
-                  <button
-                    className="w-10 h-10 rounded-lg bg-gray-200 overflow-hidden mr-3 flex-shrink-0"
-                    {...(targetContactId ? bindTap<HTMLButtonElement>('contacts.profile.open', { params: { contactId: targetContactId } }) : {})}
-                  >
-                    {peerAvatar ? (
-                      <img src={peerAvatar} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <DefaultAvatar iconSize={20} />
-                    )}
+                ) : (
+                  <button className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-gray-200"
+                    {...(targetContactId ? bindTap<HTMLButtonElement>('contacts.profile.open', { params: { contactId: targetContactId } }) : {})}>
+                    {peerAvatar ? <img src={peerAvatar} alt="" className="h-full w-full object-cover" /> : <DefaultAvatar iconSize={20} />}
                   </button>
-                  <div className="bg-app-surface p-3 rounded-xl rounded-tl-none max-w-[70%] shadow-sm">
-                    <div className="text-base text-gray-900">{msg.content}</div>
+                )}
+                {msg.type === 'transfer' && msg.billId && msg.amount != null ? (
+                  <TransferCard message={msg} english={isEnglish} />
+                ) : (
+                  <div className={`max-w-[70%] rounded-xl p-3 text-base shadow-sm ${isMe
+                    ? 'rounded-tr-none bg-app-primary text-white' : 'rounded-tl-none bg-app-surface text-gray-900'}`}>
+                    {msg.type === 'image' ? <ChatPhoto id={msg.screenshotId} /> : msg.content}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </React.Fragment>
           );
         })}

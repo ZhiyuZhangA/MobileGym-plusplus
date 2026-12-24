@@ -31,7 +31,7 @@ import { SIMULATOR_CONFIG } from './os/data';
 import * as TimeService from './os/TimeService';
 import * as LocationService from './os/LocationService';
 import * as SkinService from './os/SkinService';
-import { refreshData } from './os/backend';
+import { refreshData, startPhoneTimers } from './os/backend';
 import { getPhoneId } from './os/backendClient';
 import { prepareSystem, restorePages } from './os/backendPage';
 
@@ -75,12 +75,13 @@ const renderPhone = () => root.render(
 // 网址带 ?phone=<id> 时，开机前先从后端刷新所有 App，开机后回到后端记录的页面。
 // 失败就停在错误提示，不能悄悄用默认数据继续跑。
 if (getPhoneId()) {
-  prepareSystem().then(() => refreshData()).then(renderPhone).then(restorePages).catch((error) => {
+  prepareSystem().then(() => refreshData()).then(renderPhone).then(restorePages).then(startPhoneTimers).catch((error) => {
     root.render(`Failed to load the phone from the backend: ${error}`);
     throw error;
   });
 } else {
   renderPhone();
+  startPhoneTimers();
 }
 
 // 仿真环境布局调试：暴露当前页面 HTML，便于与真机 dump 对比

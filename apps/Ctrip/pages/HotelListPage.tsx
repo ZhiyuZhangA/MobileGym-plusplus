@@ -1,3 +1,5 @@
+import { useSearchMemory } from '../hooks/useSearchMemory';
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCtripStore } from '../state';
@@ -35,11 +37,12 @@ export default function HotelListPage() {
   const checkOut = sp.get('checkOut') || systemMonthDay(1);
   const keyword = resolveSearchKeyword(q, city);
   const hotels = useCtripStore((st) => st.hotels);
-  const [sort, setSort] = React.useState('popularity');
-  const [chips, setChips] = React.useState<string[]>([]);
-  const [priceId, setPriceId] = React.useState<string | null>(null);
-  const [starFilter, setStarFilter] = React.useState<string | null>(null);
-  const [moreTag, setMoreTag] = React.useState<string | null>(null);
+  const [sort, setSort] = usePageState('sort', sp.get('sort') || 'popularity');
+  const [chips, setChips] = usePageState<string[]>('chips', (sp.get('chips') || '').split(',').filter(Boolean));
+  const [priceId, setPriceId] = usePageState<string | null>('priceId', sp.get('priceId'));
+  const [starFilter, setStarFilter] = usePageState<string | null>('starFilter', sp.get('starFilter'));
+  const [moreTag, setMoreTag] = usePageState<string | null>('moreTag', sp.get('moreTag'));
+  useSearchMemory({sort, chips:chips.join(','), priceId, starFilter, moreTag});
   const recordTaskAudit = useCtripStore((st) => st.recordTaskAudit);
 
   React.useEffect(() => {
@@ -71,10 +74,10 @@ export default function HotelListPage() {
         const tokens = keyword.split(/\s+/).filter(Boolean);
         const match = (h: Hotel) => {
           const hay = hayOf(h);
-          return tokens.every((t) => hay.includes(t)) || tokens.some((t) => hay.includes(t));
+          return tokens.every((t) => hay.includes(t));
         };
         const cityHits = inCity.filter(match);
-        arr = cityHits.length > 0 ? cityHits : hotels.filter(match);
+        arr = cityHits;
       }
     }
     if (priceId) {

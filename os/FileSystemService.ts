@@ -9,6 +9,7 @@
  * - 常规启动只从 IndexedDB 读取，不再运行时扫描/合并 public/sdcard
  * - 这样预置文件与运行中写入文件拥有一致语义（可重命名/移动/删除且跨重启保持）
  */
+import { writeBackend } from './backendClient';
 import { FSNode, PresetFile } from './types';
 import { FILE_SYSTEM_CONFIG } from './data/fileSystemConfig';
 import { getNamespacedIndexedDbName } from './storageIsolation';
@@ -47,6 +48,58 @@ let state: FileSystemState = {
   pathIndex: new Map(),
   initialized: false,
 };
+
+// Backend phones never merge files with a previous rollout's browser database.
+let managed = false;
+export const isManaged = () => managed;
+let revision = 0;
+const listeners = new Set<() => void>();
+export const fileRevision = () => revision;
+export function subscribeFiles(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+function filesChanged() {
+  revision++;
+  listeners.forEach(listener => listener());
+}
+
+export function applyFileState(data: { nodes: FSNode[] }) {
+  clearRuntimeState();
+  managed = true;
+  for (const node of data.nodes) {
+    state.nodes.set(node.id, node);
+    state.pathIndex.set(node.path, node.id);
+  }
+  state.initialized = true;
+  exposeAgentAPI();
+  filesChanged();
+}
+
+export function readFileState() {
+  return { nodes: Array.from(state.nodes.values(), n => ({ ...n })) };
+}
+
+function publishFiles(submitName = false) {
+  filesChanged();
+  const next = readFileState();
+  if (submitName) writeBackend('file_manager/commit', {scope: ['dialog'], state: next});
+  else writeBackend('file_manager/state', next);
+}
+
+export function encodeFile(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function decodeFile(content: string, mimeType?: string): Blob {
+  return new Blob([Uint8Array.from(atob(content), c => c.charCodeAt(0))],
+    { type: mimeType || 'application/octet-stream' });
+}
 
 // IndexedDB configuration
 const DB_NAME = getNamespacedIndexedDbName('SimFileSystem');
@@ -357,7 +410,7 @@ export function getFileUri(path: string): string | null {
   
   // Legacy compatibility: old DB may still contain preset nodes.
   // In Vite dev/build, public/sdcard/* is served at /sdcard/* so node.path is fetchable.
-  if (node.storage === 'preset') return presetAssetUrl(node.path);
+  if (node.storage === 'preset') return presetAssetUrl(node.asset ?? node.path);
   
   // For IndexedDB files, check cache
   if (blobUrlCache.has(node.id)) {
@@ -384,7 +437,7 @@ export async function getFileUriAsync(path: string): Promise<string | null> {
   }
   
   // Load from IndexedDB and create Blob URL
-  const blob = await loadFileFromDB(node.id);
+  const blob = await readFile(path);
   if (!blob) return null;
   
   const blobUrl = URL.createObjectURL(blob);
@@ -410,11 +463,12 @@ function clearBlobUrlCache(nodeId: string): void {
 export async function readFile(path: string): Promise<Blob | null> {
   const node = getNode(path);
   if (!node || node.type !== 'file') return null;
+  if (node.content != null) return decodeFile(node.content, node.mimeType);
   
   if (node.storage === 'preset') {
     try {
-      const response = await fetch(presetAssetUrl(node.path));
-      return await response.blob();
+      const response = await fetch(presetAssetUrl(node.asset ?? node.path));
+      return response.ok ? await response.blob() : null;
     } catch (error) {
       console.error('[FileSystem] Failed to fetch preset file:', error);
       return null;
@@ -490,12 +544,13 @@ export function searchFiles(query: string, options?: {
 /**
  * Create a directory
  */
-export async function createDirectory(path: string): Promise<FSNode> {
+export async function createDirectory(path: string, submitName = false): Promise<FSNode> {
   const node = ensureDirectorySync(normalizePath(path));
   if (!node) {
     throw new Error(`[FileSystem] Cannot create directory: path exists and is not a directory: ${path}`);
   }
-  await saveMetadataToDB(node);
+  if (managed) publishFiles(submitName);
+  else await saveMetadataToDB(node);
   return node;
 }
 
@@ -511,8 +566,9 @@ export async function writeFile(
   const parentPath = getParentPath(normalPath);
   const fileName = getFileName(normalPath);
   
-  // Ensure parent directory exists
-  await createDirectory(parentPath);
+  // Convert content before publishing any metadata, even when multiple saves overlap.
+  if (!exists(parentPath)) await createDirectory(parentPath);
+  if (getNode(parentPath)?.type !== 'directory') throw new Error('Invalid parent directory');
   
   // Convert to Blob
   const blob = content instanceof Blob
@@ -520,6 +576,7 @@ export async function writeFile(
     : new Blob([content], { type: options?.mimeType || 'application/octet-stream' });
   
   const now = TimeService.now();
+  const encoded = managed ? await encodeFile(blob) : null;
   const createdAt = Number.isFinite(options?.createdAt) ? Number(options?.createdAt) : now;
   const modifiedAt = Number.isFinite(options?.modifiedAt) ? Number(options?.modifiedAt) : now;
   
@@ -556,6 +613,14 @@ export async function writeFile(
     state.pathIndex.set(normalPath, node.id);
   }
   
+  clearBlobUrlCache(node.id);
+  if (managed) {
+    node.storage = 'memory';
+    node.asset = null;
+    node.content = encoded;
+    publishFiles();
+    return node;
+  }
   // Save to IndexedDB
   await saveFileToDB(node.id, blob);
   await saveMetadataToDB(node);
@@ -563,10 +628,35 @@ export async function writeFile(
   return node;
 }
 
-/**
- * Delete a file or directory
- */
+export function markMediaFavorites(paths: string[], favorite: boolean) {
+  let changed = false;
+  for (const path of paths) {
+    const node = getNode(path);
+    if (!managed || !node || !/^(image|video)\//.test(node.mimeType ?? '') || !!node.favorite === favorite) continue;
+    node.favorite = favorite;
+    changed = true;
+  }
+  if (changed) publishFiles();
+}
+
+export async function deleteMediaFiles(paths: string[]) {
+  const files = [...new Set(paths)].map(getNode).filter((n): n is FSNode =>
+    !!n && n.type === 'file' && /^(image|video)\//.test(n.mimeType ?? ''));
+  if (!managed) {
+    for (const file of files) await deleteNode(file.path);
+    filesChanged();
+    return;
+  }
+  for (const file of files) {
+    clearBlobUrlCache(file.id);
+    state.nodes.delete(file.id);
+    state.pathIndex.delete(file.path);
+  }
+  if (files.length) publishFiles();
+}
+
 export async function deleteNode(path: string): Promise<boolean> {
+  if (['/', '/sdcard'].includes(normalizePath(path))) return false;
   const node = getNode(path);
   if (!node) return false;
   
@@ -586,7 +676,8 @@ export async function deleteNode(path: string): Promise<boolean> {
   
   state.nodes.delete(node.id);
   state.pathIndex.delete(node.path);
-  await deleteMetadataFromDB(node.id);
+  if (managed) publishFiles();
+  else await deleteMetadataFromDB(node.id);
   
   return true;
 }
@@ -594,13 +685,14 @@ export async function deleteNode(path: string): Promise<boolean> {
 /**
  * Move/rename a file or directory
  */
-export async function moveNode(srcPath: string, destPath: string): Promise<FSNode | null> {
+export async function moveNode(srcPath: string, destPath: string, submitName = false): Promise<FSNode | null> {
   const normalSrc = normalizePath(srcPath);
   const normalDest = normalizePath(destPath);
 
   const node = getNode(normalSrc);
   if (!node) return null;
 
+  if (normalSrc === '/' || normalSrc === '/sdcard' || normalDest.startsWith(normalSrc + '/')) return null;
   if (normalSrc === normalDest) return node;
   if (exists(normalDest)) return null;
 
@@ -608,7 +700,8 @@ export async function moveNode(srcPath: string, destPath: string): Promise<FSNod
   const newName = getFileName(normalDest);
   
   // Ensure destination directory exists
-  await createDirectory(newParentPath);
+  if (!exists(newParentPath)) await createDirectory(newParentPath);
+  if (getNode(newParentPath)?.type !== 'directory') return null;
 
   const newParentId = state.pathIndex.get(newParentPath);
   if (!newParentId) return null;
@@ -659,7 +752,8 @@ export async function moveNode(srcPath: string, destPath: string): Promise<FSNod
     state.pathIndex.set(n.path, n.id);
   }
 
-  await saveMetadataBatchToDB(affected);
+  if (managed) publishFiles(submitName);
+  else await saveMetadataBatchToDB(affected);
   return node;
 }
 
@@ -1244,13 +1338,13 @@ function exposeAgentAPI(): void {
   window.__SIM_FS__ = {
     // Directory operations
     list: listDirectory,
-    mkdir: createDirectory,
+    mkdir: (path, name) => createDirectory(name ? path.replace(/\/$/, '') + '/' + name : path),
     
     // File operations
     read: readFile,
     write: writeFile,
     delete: deleteNode,
-    move: moveNode,
+    move: (from, to, name) => moveNode(from, name ? to.replace(/\/$/, '') + '/' + name : to),
     copy: copyFile,
     
     // Query

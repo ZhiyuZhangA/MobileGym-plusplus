@@ -1,3 +1,4 @@
+import { SaveFile, resolveFile } from './LocalFiles';
 import React from 'react';
 import { useI18n } from '../i18n';
 import { useSlackStore, ME } from '../state';
@@ -42,7 +43,7 @@ export type MessageBinds = {
   /** 链接 / 链接预览卡 → 内嵌网页 */
   link?: (url: string) => Bind;
   /** 图片 → 全屏查看 */
-  image?: Bind;
+  attachment?: (index: number) => Bind;
   /** reaction 胶囊：点=加/取消，长按=看都有谁 */
   reaction?: (emoji: string) => Bind;
   reactionLongPress?: (emoji: string) => Bind;
@@ -272,12 +273,12 @@ const MessageBlock: React.FC<{
 
         <QuoteBlock msg={msg} />
 
-        {msg.attachments.map((a, i) => (
+        {msg.attachments.map(file => resolveFile(file, msg.id)).map((a, i) => (
           <div key={i} className="mt-1.5">
             {a.kind === 'image' &&
-              (binds?.image ? (
+              (binds?.attachment ? (
                 <button
-                  {...binds.image}
+                  {...binds.attachment(i)}
                   aria-label={t('viewer.image')}
                   className="block max-w-[240px] overflow-hidden rounded-lg border-none p-0"
                   style={{
@@ -313,20 +314,24 @@ const MessageBlock: React.FC<{
               ))}
             {a.kind === 'file' && (
               <div className="flex max-w-[280px] items-center gap-2.5 rounded-lg border border-[#DDDDDD] p-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded bg-[#1264A3] text-white">
-                  <IcFile size={18} />
-                </span>
-                <span className="min-w-0">
-                  <span
-                    className="block truncate text-[14px] font-bold"
-                    style={{ color: NEUTRAL.textPrimary }}
-                  >
-                    {a.name}
+                <button {...binds?.attachment?.(i)} aria-label={'预览 ' + a.name}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-[#1264A3] text-white">
+                    <IcFile size={18} />
                   </span>
-                  <span className="block text-[12px]" style={{ color: NEUTRAL.textSecondary }}>
-                    {a.ext} · {a.size}
+                  <span className="min-w-0">
+                    <span
+                      className="block truncate text-[14px] font-bold"
+                      style={{ color: NEUTRAL.textPrimary }}
+                    >
+                      {a.name}
+                    </span>
+                    <span className="block text-[12px]" style={{ color: NEUTRAL.textSecondary }}>
+                      {a.ext} · {a.size}
+                    </span>
                   </span>
-                </span>
+                </button>
+                <SaveFile file={a} />
               </div>
             )}
             {a.kind === 'link' &&

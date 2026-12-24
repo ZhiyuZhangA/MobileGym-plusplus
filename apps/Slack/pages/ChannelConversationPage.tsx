@@ -1,9 +1,14 @@
+import { writeBackend } from '@/os/backendClient';
+import { slackDrafts } from '../backend';
+import { useComposerDraft } from '../backend';
+import { LocalFiles } from '../components/LocalFiles';
+import { usePageState } from '@/os/hooks/usePageState';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useSlackGestures } from '../hooks/useSlackGestures';
 import { useI18n } from '../i18n';
 import { useSlackStore, ME, timelineOf } from '../state';
-import { ATTACH_FILE, REMIND_OPTIONS } from '../constants';
+import { REMIND_OPTIONS } from '../constants';
 import { applyFormat } from '../utils/format';
 import {
   copyToClipboard,
@@ -23,7 +28,7 @@ import ReactionUsersSheet from '../components/conversation/ReactionUsersSheet';
 import MentionList from '../components/conversation/MentionList';
 import ChannelPanelSheet from '../components/conversation/ChannelPanelSheet';
 import ConfirmDialog from '../components/ConfirmDialog';
-import type { Attachment, Message } from '../types';
+import type { Message } from '../types';
 
 /**
  * 频道会话页 —— Layer 1 核心。
@@ -59,7 +64,6 @@ const ChannelConversationPage: React.FC = () => {
   const togglePinned = useSlackStore((s) => s.togglePinned);
   const toggleThreadMute = useSlackStore((s) => s.toggleThreadMute);
   const addReminder = useSlackStore((s) => s.addReminder);
-  const setDraft = useSlackStore((s) => s.setDraft);
   const markRead = useSlackStore((s) => s.markRead);
   const markUnread = useSlackStore((s) => s.markUnread);
   const addMembers = useSlackStore((s) => s.addMembers);
@@ -70,16 +74,16 @@ const ChannelConversationPage: React.FC = () => {
   const showToast = useSlackStore((s) => s.showToast);
   const notImplemented = useSlackStore((s) => s.notImplemented);
 
-  const [text, setText] = useState(conv?.draft ?? '');
-  const [editText, setEditText] = useState('');
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const { text, setText, attachment, setAttachment, openFiles, commit, restoring } = useComposerDraft(conv);
+  const [editText, setEditText] = usePageState('editText', '');
   /** 发出的消息 @ 了不在频道里的人 → 输入栏上方提示条 */
   const [suggestUserId, setSuggestUserId] = useState<string | null>(null);
   /** 「新消息」红线位置在进入会话那一刻定下，停留期间不动 */
-  const [dividerTs, setDividerTs] = useState<number | null>(null);
+  const [dividerTs, setDividerTs] = usePageState<number | null>('dividerTs', null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (restoring.current) return;
     const c = useSlackStore.getState().conversations.find((x) => x.id === convId);
     setDividerTs(c?.hasUnread ? c.lastReadTs : null);
     markRead(convId);
@@ -95,22 +99,21 @@ const ChannelConversationPage: React.FC = () => {
     if (!sheet) bottomRef.current?.scrollIntoView({ block: 'end' });
   }, [messages.length, targetId, sheet]);
 
-  // 编辑态回填原文
+  const restoredEdit = useRef(restoring.current ? editId : null);
   useEffect(() => {
-    if (!editId) return;
+    if (!editId) { restoredEdit.current = null; return; }
+    if (restoredEdit.current === editId) return;
     const m = useSlackStore.getState().messages.find((x) => x.id === editId);
     setEditText(m?.text ?? '');
   }, [editId]);
 
-  // 离开会话把未发送内容存成草稿
-  const textRef = useRef(text);
-  textRef.current = text;
-  useEffect(
-    () => () => {
-      if (convId) setDraft(convId, textRef.current);
-    },
-    [convId, setDraft],
-  );
+
+  useEffect(() => {
+    if (!editId) return;
+    let mounted = false;
+    queueMicrotask(() => { mounted = true; });
+    return () => { if (mounted) writeBackend('slack/working/clear', ['edit', editId]); };
+  }, [editId]);
 
   const timeline = useMemo(() => timelineOf(messages, convId), [messages, convId]);
   const pinnedCount = useMemo(
@@ -124,7 +127,7 @@ const ChannelConversationPage: React.FC = () => {
   const send = () => {
     const body = text.trim();
     if (!body && !attachment) return;
-    sendMessage(convId, body, { attachments: attachment ? [attachment] : [] });
+    commit(() => sendMessage(convId, body, { attachments: attachment ? [attachment] : [] }));
     // @ 了不在频道里的人 → 出提示条
     const outsider = conv.memberSuggestion
       ? users.find(
@@ -138,12 +141,11 @@ const ChannelConversationPage: React.FC = () => {
     setSuggestUserId(outsider?.id ?? null);
     setText('');
     setAttachment(null);
-    setAttachment(null);
   };
 
   const saveEdit = () => {
     if (!editId || !editText.trim()) return;
-    editMessage(editId, editText);
+    slackDrafts.commitDraft(['edit', editId], () => editMessage(editId, editText));
     back();
   };
 
@@ -161,7 +163,7 @@ const ChannelConversationPage: React.FC = () => {
     mention: (userId: string) =>
       bindTap('slack.channel.openprofile', { params: { userId } }),
     link: (url: string) => bindTap('slack.channel.openlink', { params: { url } }),
-    image: bindTap('slack.channel.openimage', { params: { messageId: m.id } }),
+    attachment: (index: number) => bindTap('slack.channel.openimage', { params: { messageId: m.id, index } }),
     reaction: (emoji: string) =>
       action('slack.channel.reaction.toggle', () => toggleReaction(m.id, emoji), {
         params: { messageId: m.id, emoji },
@@ -310,7 +312,10 @@ const ChannelConversationPage: React.FC = () => {
 
       <Composer
         value={editId ? editText : text}
-        onChange={editId ? setEditText : setText}
+        onChange={editId ? value => {
+          setEditText(value);
+          writeBackend('slack/working', { scope: ['edit', editId], values: { editText: value } });
+        } : setText}
         placeholder={t('conv.placeholder', { name: conv.name })}
         attachment={attachment}
         formatOpen={formatOpen}
@@ -469,6 +474,7 @@ const ChannelConversationPage: React.FC = () => {
         />
       )}
 
+      {sheet === 'localFiles' && <LocalFiles onPick={setAttachment} close={() => back()} />}
       {sheet === 'attach' && (
         <AttachSheet
           binds={{
@@ -497,18 +503,7 @@ const ChannelConversationPage: React.FC = () => {
                 { params: { imageId: id } },
               ),
             row: (id) => {
-              if (id === 'file')
-                return action(
-                  'slack.channel.attach.pickfile',
-                  closeSheetAfter(() =>
-                    setAttachment({
-                      kind: 'file',
-                      name: ATTACH_FILE.name,
-                      ext: ATTACH_FILE.ext,
-                      size: ATTACH_FILE.size,
-                    }),
-                  ),
-                );
+              if (id === 'file') return action('slack.channel.attach.pickfile', openFiles);
               if (id === 'recentFiles') return bindTap('slack.channel.attach.openrecentfiles');
               if (id === 'canvas') return action('slack.channel.attach.canvas.toast', notImplemented);
               return action('slack.channel.attach.record.toast', notImplemented);

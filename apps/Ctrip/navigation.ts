@@ -61,7 +61,7 @@ export function useAppNavigate() {
     }
     const mode = options?.mode ?? t.mode;
     const navOptions: { replace?: boolean; state?: unknown } = {};
-    if (mode === 'replace') navOptions.replace = true;
+    if (id.endsWith('Booking.toCashier') || mode === 'replace') navOptions.replace = true;
     if (options?.state !== undefined) navOptions.state = options.state;
     navigate(targetUrl, Object.keys(navOptions).length > 0 ? navOptions : undefined);
     },

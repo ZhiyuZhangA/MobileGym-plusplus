@@ -22,6 +22,11 @@ export const stringsEn: Partial<Record<StringKey, string>> = {
   photos_done: 'Done',
 
   // --- Search / filter labels ---
+  select_all: 'Select all',
+  clear_selection: 'Deselect all',
+  unfavorite: 'Remove favorite',
+  search_hint: 'Filename, album or date',
+  no_matches: 'No matching photos',
   search_label: 'Search',
   filter_label: 'Filter',
   more_label: 'More',

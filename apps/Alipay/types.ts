@@ -168,6 +168,10 @@ export type AlipayTransferRecord = {
 };
 
 export type AlipayBankCard = {
+  bankCode?: string;
+  cardNumber?: string | null;
+  reservedPhone?: string;
+  holderName?: string;
   id: string;
   bankName: string;
   last4: string;
@@ -222,6 +226,9 @@ export type ServiceConversation = {
 export type ConversationItem = PersonConversation | ServiceConversation;
 
 export type ChatMessage = {
+  billId?: string;
+  amount?: number;
+  note?: string;
   screenshotId?: string;
   source?: string;
   id: string;

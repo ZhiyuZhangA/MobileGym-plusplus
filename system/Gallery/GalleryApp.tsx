@@ -10,18 +10,17 @@
  * - Multi-select mode for batch operations
  */
 import React, { useCallback, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { MemoryRouter, Routes, Route, useParams, useLocation, useNavigate, UNSAFE_NavigationContext } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useParams, useSearchParams, useLocation, useNavigate, UNSAFE_NavigationContext } from 'react-router-dom';
 import { AppNavigatorRegistry } from '../../os/AppNavigatorRegistry';
 import {
   IcNavBack, IcNavForward, IcClose,
-  IcMoreVert, IcMoreHoriz,
-  IcSearch, IcFilter, IcSelectAll,
+  IcMoreHoriz,
+  IcSearch,
   IcShare, IcDelete, IcEdit,
   IcHeart, IcImage, IcVideo, IcCheck,
-  IcAddPhoto, IcGrid, IcSparkles, IcScissors, IcFile, IcUser, IcCamera,
+  IcAddPhoto,
   IcRefresh,
-  IcAddTo, IcWallpaper, IcInfo, IcGeneratePdf, IcExtract,
-  IcDocEdit, IcWatermark, IcClipboard, IcRename
+  IcInfo, IcRename
 } from './res/icons';
 import * as MediaService from '../../os/MediaService';
 import * as FileSystem from '../../os/FileSystemService';
@@ -41,10 +40,12 @@ import { strings } from './res/strings';
 import { stringsEn } from './res/strings.en';
 import { useAppStrings } from '@/os/useAppStrings';
 import ContentResolver from '../../os/ContentResolver';
-import { CollapsingToolbar, CollapsingLargeTitle, TOOLBAR_SPACER_HEIGHT } from '../../os/components/CollapsingToolbar';
 import * as TimeService from '@/os/TimeService';
 import { useGalleryGestures } from './hooks/useGalleryGestures';
-import { ensureMediaProviderRegistered } from '../../os/providers/MediaProvider';
+import { usePageState } from '@/os/hooks/usePageState';
+import { useSnapshotFocus } from '@/os/hooks/useSnapshotFocus';
+import type { DescribePage } from '@/os/backendPage';
+import { ensureMediaProviderRegistered, useMediaProviderStore } from '../../os/providers/MediaProvider';
 
 // ============================================================================
 // Favorites Storage (backed by MediaProvider)
@@ -59,31 +60,6 @@ function buildFavoritePaths(): string[] {
   } catch {
     return [];
   }
-}
-
-let _favoritePathsSnapshot = buildFavoritePaths();
-
-function subscribeFavorites(listener: () => void): () => void {
-  return ContentResolver.registerContentObserver('content://media', () => {
-    _favoritePathsSnapshot = buildFavoritePaths();
-    listener();
-  });
-}
-
-function useFavorites(): Set<string> {
-  const favoritePaths = useSyncExternalStore(subscribeFavorites, () => _favoritePathsSnapshot, () => _favoritePathsSnapshot);
-  return useMemo(() => new Set(favoritePaths), [favoritePaths]);
-}
-
-function setFavorite(path: string, favorite: boolean): boolean {
-  ensureMediaProviderRegistered();
-  const image = ContentResolver.query<MediaItem>('content://media/images').items.find((item) => item.path === path);
-  const video = image ? null : ContentResolver.query<MediaItem>('content://media/videos').items.find((item) => item.path === path);
-  const target = image ?? video;
-  if (!target) return false;
-  const kind = target.type === 'video' ? 'videos' : 'images';
-  ContentResolver.update(`content://media/${kind}/${target.id}`, { favorite });
-  return favorite;
 }
 
 // ============================================================================
@@ -139,7 +115,7 @@ function getDateRangeLabel(
 // ============================================================================
 const GalleryTopBar: React.FC<{
   scrollTop: number;
-  rightSlots: [React.ReactNode | null, React.ReactNode | null, React.ReactNode | null];
+  rightSlots: React.ReactNode[];
 }> = ({ scrollTop, rightSlots }) => {
   const blurProgress = Math.max(0, Math.min(1, (scrollTop - 12) / 36));
   const isBlurred = blurProgress > 0;
@@ -195,6 +171,7 @@ const ConfirmDialog: React.FC<{
 
   return (
     <div
+      role="dialog" aria-label={title}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
       onClick={onCancel}
     >
@@ -300,7 +277,21 @@ const AsyncImage: React.FC<{
 // ============================================================================
 // Navigation Handler
 // ============================================================================
-const GalleryNavigationHandler: React.FC = () => {
+const describeGallery: DescribePage = (route, state) => {
+  const [path, search] = route.split('?');
+  const params = new URLSearchParams(search);
+  const photo = path.startsWith('/photo/') ? decodeURIComponent(path.slice(7)) : state.intentPhoto;
+  return {
+    navigation: { page: path === '/' ? (params.get('tab') ?? 'photos') : path.split('/')[1],
+      panel: params.get('modal') ?? params.get('mode'),
+      selection: { query: params.get('q'), album: params.get('album') ?? path.split('/album/')[1] ?? null,
+        from: params.get('from'), selected: [...(state.selected as string[] ?? [])].sort() } },
+    object: photo ? { type: 'FilePath', identity: { path: photo } } : undefined,
+  };
+};
+
+const GalleryNavigationHandler: React.FC<React.PropsWithChildren> = ({ children }) => {
+  const focus = useSnapshotFocus();
   const { back } = useGalleryGestures();
   const navigate = useNavigate();
   const { activityId } = useActivityContext();
@@ -325,9 +316,8 @@ const GalleryNavigationHandler: React.FC = () => {
     };
   }, [activityId, handleBack, navigate]);
 
-  useAppNavigationHandler('gallery', { onBack: handleBack });
-
-  return null;
+  useAppNavigationHandler('gallery', { onBack: handleBack, describePage: describeGallery });
+  return <div className="h-full" {...focus}>{children}</div>;
 };
 
 // ============================================================================
@@ -381,10 +371,8 @@ const PhotoGridItem: React.FC<{
   isSelectMode?: boolean;
   onSelect?: () => void;
   onLongPress?: () => void;
-  showFavorite?: boolean;
-}> = ({ item, onClick, isSelected, isSelectMode, onSelect, onLongPress, showFavorite }) => {
-  const favorites = useFavorites();
-  const favorite = favorites.has(item.path);
+  favorite: boolean;
+}> = ({ item, onClick, isSelected, isSelectMode, onSelect, onLongPress, favorite }) => {
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isLongPress = useRef(false);
 
@@ -395,7 +383,9 @@ const PhotoGridItem: React.FC<{
     }
   };
   
+  useEffect(() => clearTimer, []);
   const handlePointerDown = () => {
+    if (isSelectMode) return;
     isLongPress.current = false;
     clearTimer();
     longPressTimer.current = setTimeout(() => {
@@ -422,6 +412,8 @@ const PhotoGridItem: React.FC<{
   
   return (
     <div 
+      role={isSelectMode ? 'checkbox' : 'button'} aria-checked={isSelectMode ? !!isSelected : undefined}
+      aria-label={item.name} data-path={item.path}
       className="relative aspect-square overflow-hidden group"
       onClick={handleClick}
       onContextMenu={(e) => e.preventDefault()}
@@ -450,7 +442,7 @@ const PhotoGridItem: React.FC<{
       )}
       
       {/* Favorite indicator */}
-      {showFavorite && favorite && !isSelectMode && (
+      {favorite && !isSelectMode && (
         <div className="absolute top-1 right-1">
           <IcHeart size={14} className="text-red-500 fill-red-500 drop-shadow-lg" />
         </div>
@@ -478,239 +470,173 @@ const PhotoGridItem: React.FC<{
 // ============================================================================
 // Photos Page
 // ============================================================================
-const PhotosPage: React.FC<{ onSelectModeChange?: (active: boolean) => void }> = ({ onSelectModeChange }) => {
-  const { go } = useGalleryGestures();
+function useLibrary() {
+  const revision = useSyncExternalStore(FileSystem.subscribeFiles, FileSystem.fileRevision);
+  const [resolverRevision, refresh] = React.useReducer(x => x + 1, 0);
+  useEffect(() => ContentResolver.registerContentObserver('content://media', refresh), []);
+  return useMemo(() => {
+    const items = MediaService.getMediaItems({ type: 'all' }).sort((a, b) => b.createdAt - a.createdAt);
+    return { items, favorites: new Set(buildFavoritePaths()), albums: MediaService.getAlbums() };
+  }, [revision, resolverRevision]);
+}
+
+function changeFavorites(paths: string[], favorite: boolean) {
+  if (FileSystem.isManaged()) {
+    FileSystem.markMediaFavorites(paths, favorite);
+    ContentResolver.notifyChange('content://media/favorites');
+  } else {
+    const { favorites } = useMediaProviderStore.getState();
+    const next = new Set(favorites);
+    paths.forEach(path => favorite ? next.add(path) : next.delete(path));
+    useMediaProviderStore.setState({ favorites: [...next] });
+    ContentResolver.notifyChange('content://media/favorites');
+  }
+}
+
+async function removePhotos(paths: string[]) {
+  if (!FileSystem.isManaged()) changeFavorites(paths, false);
+  await FileSystem.deleteMediaFiles(paths);
+  ContentResolver.notifyChange('content://media');
+}
+
+function matchesPhoto(item: MediaItem, query: string, albums: Album[]) {
+  const date = TimeService.fromTimestamp(item.createdAt);
+  const y = date.getFullYear(), m = date.getMonth() + 1, d = date.getDate();
+  const names = albums.filter(a => a.pathPattern && item.path.startsWith(a.pathPattern + '/')).map(a => a.name);
+  const fields = [item.path, ...names, y + '-' + String(m).padStart(2,'0') + '-' + String(d).padStart(2,'0'),
+    y + '年' + m + '月' + d + '日', formatDateLabel(item.createdAt, '今天', '昨天', '月', '日', '年')];
+  const haystack = fields.join(' ').toLowerCase();
+  return query.trim().toLowerCase().split(/\s+/).every(term => haystack.includes(term));
+}
+
+const PhotosPage: React.FC = () => {
+  const { go, back, bindBack } = useGalleryGestures();
+  const { pathname } = useLocation();
+  const { albumId } = useParams();
+  const [params, setParams] = useSearchParams();
   const s = useAppStrings(strings, stringsEn);
-  const [items, setItems] = useState<MediaItem[]>([]);
-  const [selectMode, setSelectMode] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const { items: all, favorites, albums } = useLibrary();
+  const searching = pathname === '/search';
+  const liked = pathname === '/favorites';
+  const home = pathname === '/';
+  const query = params.get('q') ?? '';
+  const selectMode = params.get('mode') === 'select';
+  const confirming = params.get('modal') === 'delete';
+  const [selection, setSelection] = usePageState<string[]>('selected', []);
   const [scrollTop, setScrollTop] = useState(0);
-
-  useEffect(() => {
-    onSelectModeChange?.(selectMode);
-  }, [selectMode, onSelectModeChange]);
-
-  useEffect(() => {
-    const reload = () => {
-      const fromFs = MediaService.getMediaItems({ type: 'all' });
-      let fromResolver: MediaItem[] = [];
-      try {
-        fromResolver = ContentResolver.query<MediaItem>('content://media/images').items || [];
-      } catch {
-        fromResolver = [];
-      }
-      const byPath = new Map<string, MediaItem>();
-      for (const item of [...fromResolver, ...fromFs]) {
-        const key = item.path || item.id;
-        if (!byPath.has(key)) byPath.set(key, item);
-      }
-      const loadedItems = Array.from(byPath.values());
-      loadedItems.sort((a, b) => b.createdAt - a.createdAt);
-      setItems(loadedItems);
-    };
-    reload();
-    const unsub = ContentResolver.registerContentObserver('content://media', reload);
-    return unsub;
-  }, []);
-
-  const subtitle = useMemo(() => getDateRangeLabel(items, s.date_today, s.date_yesterday, s.gallery_month_suffix, s.gallery_day_suffix, s.gallery_year_suffix, s.date_range_separator), [items, s]);
-  
-  const handleSelect = (path: string) => {
-    const newSelected = new Set(selected);
-    if (newSelected.has(path)) {
-      newSelected.delete(path);
-    } else {
-      newSelected.add(path);
+  const [busy, setBusy] = useState(false);
+  const items = useMemo(() => {
+    if (liked) return all.filter(item => favorites.has(item.path));
+    if (searching) return all.filter(item => matchesPhoto(item, query, albums));
+    if (albumId) return albums.some(a => a.id === albumId) ? MediaService.getMediaItems({ albumId }).sort((a,b) => b.createdAt-a.createdAt) : [];
+    return all;
+  }, [all, favorites, liked, searching, query, albumId, albums]);
+  const selected = useMemo(() => {
+    const visible = new Set(items.map(i => i.path));
+    return new Set(selection.filter(path => visible.has(path)));
+  }, [items, selection]);
+  useEffect(() => { if (!selectMode) setSelection([]); }, [selectMode, setSelection]);
+  const allSelected = items.length > 0 && selected.size === items.length;
+  const allLiked = selected.size > 0 && [...selected].every(path => favorites.has(path));
+  const title = liked ? s.favorites_title : albumId ? albums.find(a => a.id === albumId)?.name ?? s.album_default_name : s.photos_title;
+  const subtitle = getDateRangeLabel(items, s.date_today, s.date_yesterday, s.gallery_month_suffix, s.gallery_day_suffix, s.gallery_year_suffix, s.date_range_separator);
+  const groups = useMemo(() => {
+    const result = new Map<string, MediaItem[]>();
+    for (const item of items) {
+      const key = albumId ? formatDateLabel(item.createdAt, s.date_today, s.date_yesterday, s.gallery_month_suffix, s.gallery_day_suffix, s.gallery_year_suffix) : '';
+      if (!result.has(key)) result.set(key, []);
+      result.get(key)!.push(item);
     }
-    setSelected(newSelected);
-  };
-  
-  const handleBatchDelete = () => {
-    if (selected.size === 0) return;
-    setShowDeleteConfirm(true);
-  };
-  
-  const confirmBatchDelete = async () => {
-    for (const path of selected) {
-      await MediaService.deleteMedia(path);
-    }
-    setItems(items.filter(i => !selected.has(i.path)));
-    setSelected(new Set());
-    setSelectMode(false);
-    setShowDeleteConfirm(false);
-  };
-  
-  const handleBatchFavorite = () => {
-    for (const path of selected) {
-      setFavorite(path, true);
-    }
-    setSelected(new Set());
-    setSelectMode(false);
-  };
-
-  const exitSelectMode = () => {
-    setSelectMode(false);
-    setSelected(new Set());
-  };
-
-  const toggleSelectAll = () => {
-    if (selected.size === items.length) {
-      setSelected(new Set());
-    } else {
-      setSelected(new Set(items.map(i => i.path)));
-    }
-  };
-
-  const isAllSelected = items.length > 0 && selected.size === items.length;
-
-  const selectTitle = selected.size > 0
-    ? `${s.select_prefix}${selected.size}${s.select_suffix}`
-    : s.select_prompt;
-  
-  return (
-    <div className="h-full bg-app-surface flex flex-col relative overflow-hidden">
-      {/* Top bar: CollapsingToolbar in select mode, GalleryTopBar otherwise */}
-      {selectMode ? (
-        <CollapsingToolbar
-          title={selectTitle}
-          scrollTop={scrollTop}
-          alwaysShowSmallTitle={false}
-          bgClass="bg-app-surface"
-          leftContent={
-            <button onClick={exitSelectMode} className="w-10 h-10 flex items-center justify-center -ml-2 active:opacity-60">
-              <IcClose size={28} className="text-slate-900" />
-            </button>
-          }
-          rightContent={
-            <button onClick={toggleSelectAll} className="w-10 h-10 flex items-center justify-center active:opacity-60">
-              <IcSelectAll size={28} className={isAllSelected ? 'text-blue-500' : 'text-slate-400'} />
-            </button>
-          }
-        />
-      ) : (
-        <GalleryTopBar
-          scrollTop={scrollTop}
-          rightSlots={[
-            <button type="button" className="w-10 h-10 flex items-center justify-center active:opacity-60" aria-label={s.search_label}>
-              <IcSearch size={22} className="text-slate-900" />
-            </button>,
-            <button
-              type="button"
-              onClick={() => go('favorites.open')}
-              className="w-10 h-10 flex items-center justify-center active:opacity-60"
-              aria-label={s.filter_label}
-            >
-              <IcFilter size={22} className="text-slate-900" />
-            </button>,
-            <button type="button" className="w-10 h-10 flex items-center justify-center active:opacity-60" aria-label={s.more_label}>
-              <IcMoreVert size={22} className="text-slate-900" />
-            </button>
-          ]}
-        />
-      )}
-      
-      {/* Content */}
-      <div 
-        className="flex-1 overflow-y-auto pb-32 no-scrollbar"
-        data-scroll-container="main"
-        data-scroll-direction="vertical"
-        onScroll={(e) => setScrollTop((e.currentTarget as HTMLDivElement).scrollTop)}
-      >
-        {selectMode ? (
-          <>
-            <div style={{ height: TOOLBAR_SPACER_HEIGHT }} />
-            <CollapsingLargeTitle title={selectTitle} scrollTop={scrollTop} />
-          </>
-        ) : (
-          <>
-            <div style={{ height: dimens.home_topbar_total_height }} />
-            <div className="px-5 pt-3 pb-3 bg-app-surface">
-              <h1 className="text-[34px] font-semibold text-slate-900 leading-none">{s.photos_title}</h1>
-              <div className="mt-2 text-[15px] text-slate-500 font-medium">
-                {subtitle || `${items.length}${s.photos_item_count_suffix}`}
-              </div>
-            </div>
-          </>
-        )}
-
-        {items.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-slate-400">
-            <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mb-4">
-              <IcImage size={40} className="text-slate-300" />
-            </div>
-            <span className="text-lg font-medium">{s.photos_empty_title}</span>
-            <span className="text-sm text-slate-400 mt-1">{s.photos_empty_desc}</span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-4 gap-(--app-grid-gap) bg-app-surface px-(--app-grid-padding)">
-            {items.map(item => (
-              <PhotoGridItem
-                key={item.id}
-                item={item}
-                onClick={() => go('photo.open', { path: encodeURIComponent(item.path) })}
-                isSelectMode={selectMode}
-                isSelected={selected.has(item.path)}
-                onSelect={() => handleSelect(item.path)}
-                onLongPress={() => {
-                  if (!selectMode) {
-                    setSelectMode(true);
-                    setSelected(new Set([item.path]));
-                  }
-                }}
-                showFavorite
-              />
-            ))}
-          </div>
-        )}
-      </div>
-      
-      {/* Select mode bottom action bar */}
-      {selectMode && (
-        <div className="absolute bottom-0 left-0 right-0 bg-app-surface border-t border-slate-100 flex items-center justify-around py-3 z-40 animate-in slide-in-from-bottom-10 duration-200">
-          <button
-            onClick={handleBatchFavorite}
-            className="flex flex-col items-center gap-1.5 px-4 active:opacity-60"
-          >
-            <IcHeart size={22} className="text-slate-700" />
-            <span className="text-[11px] text-slate-700">{s.action_favorite}</span>
-          </button>
-          <button
-            onClick={() => {
-              const paths = Array.from(selected);
-              if (paths.length === 0) return;
-              shareImagesAsIntent(paths);
-            }}
-            className="flex flex-col items-center gap-1.5 px-4 active:opacity-60"
-            data-action="gallery.select.share"
-            data-action-type="open"
-          >
-            <IcShare size={22} className="text-slate-700" />
-            <span className="text-[11px] text-slate-700">{s.action_share}</span>
-          </button>
-          <button
-            onClick={handleBatchDelete}
-            className="flex flex-col items-center gap-1.5 px-4 active:opacity-60"
-          >
-            <IcDelete size={22} className="text-red-500" />
-            <span className="text-[11px] text-red-500">{s.action_delete}</span>
-          </button>
+    return [...result];
+  }, [items, albumId, s]);
+  function begin(paths: string[] = []) {
+    setSelection(paths);
+    const next = new URLSearchParams(params);
+    next.set('mode', 'select');
+    setParams(next);
+  }
+  function toggle(path: string) {
+    const next = new Set(selected);
+    if (next.has(path)) next.delete(path);
+    else next.add(path);
+    setSelection([...next]);
+  }
+  function open(item: MediaItem) {
+    const opts: Record<string, string> = { path: encodeURIComponent(item.path) };
+    if (albumId) opts.album = albumId;
+    if (liked) opts.from = 'favorites';
+    if (searching) { opts.from = 'search'; opts.q = query; }
+    go('photo.open', opts);
+  }
+  async function confirm() {
+    if (busy || !selected.size) return;
+    setBusy(true);
+    try { await removePhotos([...selected]); back(2); }
+    finally { setBusy(false); }
+  }
+  const icon = 'flex h-10 w-10 shrink-0 items-center justify-center active:opacity-60';
+  const action = 'flex flex-col items-center gap-1 px-4 text-xs disabled:opacity-40';
+  return <div className="relative flex h-full flex-col overflow-hidden bg-app-surface">
+    {home && !selectMode ? <GalleryTopBar scrollTop={scrollTop} rightSlots={[
+      <button className={icon} aria-label={s.search_label} onClick={() => go('search.open')}><IcSearch size={22} /></button>,
+      <button className={icon} aria-label={s.favorites_title} onClick={() => go('favorites.open')}><IcHeart size={22} /></button>,
+      <button className="whitespace-nowrap text-sm font-medium text-blue-600" disabled={!items.length}
+        onClick={() => begin()}>{s.album_select}</button>
+    ]} /> : <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-3 pb-2 pt-10">
+      {selectMode ? <>
+        <button className={icon} onClick={() => back()} aria-label={s.dialog_cancel}><IcClose size={25} /></button>
+        <strong className="flex-1">{selected.size ? s.select_prefix + selected.size + s.select_suffix : s.select_prompt}</strong>
+        <button className="px-2 py-2 text-sm font-medium text-blue-600" onClick={() => setSelection(allSelected ? [] : items.map(i => i.path))}>
+          {allSelected ? s.clear_selection : s.select_all}
+        </button>
+      </> : <>
+        <button className={icon} aria-label={s.viewer_back} {...bindBack()}><IcNavBack size={26} /></button>
+        {searching ? <input aria-label={s.search_label} placeholder={s.search_hint} data-action="gallery.search"
+          className="min-w-0 flex-1 rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-900 outline-none" value={query}
+          onChange={e => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} /> :
+          <div className="min-w-0 flex-1"><div className="truncate text-lg font-semibold">{title}</div>
+            <div className="text-xs text-slate-500">{items.length}{s.photos_item_count_suffix}</div></div>}
+        <button className="shrink-0 px-2 py-2 text-sm font-medium text-blue-600" disabled={!items.length}
+          onClick={() => begin()}>{s.album_select}</button>
+      </>}
+    </div>}
+    <div className="min-h-0 flex-1 overflow-y-auto pb-32 no-scrollbar" data-scroll-container="main"
+      data-scroll-direction="vertical" onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
+      {home && !selectMode && <div style={{ paddingTop: dimens.home_topbar_total_height }} className="px-5 pb-3">
+        <h1 className="text-[34px] font-semibold">{title}</h1>
+        <div className="mt-1 text-sm text-slate-500">{subtitle || items.length + s.photos_item_count_suffix}</div>
+      </div>}
+      {searching && <div className="px-4 py-3 text-sm text-slate-500">{items.length}{s.photos_item_count_suffix}</div>}
+      {!items.length && <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-400">
+        {liked ? <IcHeart size={36} className="text-red-300" /> : <IcImage size={36} />}
+        <strong>{liked ? s.favorites_empty_title : searching ? s.no_matches : s.photos_empty_title}</strong>
+        {liked && <span className="text-sm">{s.favorites_empty_desc}</span>}
+      </div>}
+      {groups.map(([date, group]) => <div key={date}>
+        {date && <div className="px-4 py-2 text-sm font-medium">{date}</div>}
+        <div className={'grid gap-(--app-grid-gap) px-(--app-grid-padding) ' + (searching || liked ? 'grid-cols-3' : 'grid-cols-4')}>
+          {group.map(item => <div key={item.path}>
+            <PhotoGridItem item={item} onClick={() => open(item)} isSelectMode={selectMode} isSelected={selected.has(item.path)}
+              onSelect={() => toggle(item.path)} onLongPress={() => { if (!selectMode) begin([item.path]); }}
+              favorite={favorites.has(item.path)} />
+            {searching && <div className="truncate px-1 py-1 text-xs text-slate-600">{item.name}</div>}
+          </div>)}
         </div>
-      )}
-      
-      {/* Delete confirmation dialog */}
-      <ConfirmDialog
-        open={showDeleteConfirm}
-        title={s.delete_photo_title}
-        message={`${s.gallery_delete_batch_prefix}${selected.size}${s.gallery_delete_batch_suffix}`}
-        confirmText={s.action_delete}
-        cancelText={s.dialog_cancel}
-        danger
-        onConfirm={confirmBatchDelete}
-        onCancel={() => setShowDeleteConfirm(false)}
-      />
+      </div>)}
     </div>
-  );
+    {selectMode && <div className="absolute bottom-0 left-0 right-0 flex justify-around border-t border-slate-100 bg-app-surface pt-3 pb-6">
+      <button disabled={!selected.size} className={action} onClick={() => { changeFavorites([...selected], !allLiked); back(); }}>
+        <IcHeart size={22} />{allLiked ? s.unfavorite : s.action_favorite}</button>
+      <button disabled={!selected.size} className={action} onClick={() => shareImagesAsIntent([...selected])} data-action="gallery.select.share">
+        <IcShare size={22} />{s.action_share}</button>
+      <button disabled={!selected.size} className={action + ' text-red-500'} onClick={() => {
+        const next = new URLSearchParams(params); next.set('modal', 'delete'); setParams(next);
+      }}><IcDelete size={22} />{s.action_delete}</button>
+    </div>}
+    <ConfirmDialog open={confirming} title={s.delete_photo_title}
+      message={s.gallery_delete_batch_prefix + selected.size + s.gallery_delete_batch_suffix}
+      confirmText={s.action_delete} danger onConfirm={confirm} onCancel={() => { if (!busy) back(); }} />
+  </div>;
 };
 
 // ============================================================================
@@ -719,29 +645,9 @@ const PhotosPage: React.FC<{ onSelectModeChange?: (active: boolean) => void }> =
 const AlbumsPage: React.FC = () => {
   const { go } = useGalleryGestures();
   const s = useAppStrings(strings, stringsEn);
-  const [albums, setAlbums] = useState<Album[]>([]);
-  const [moreCounts, setMoreCounts] = useState({
-    recentlyDeleted: 0,
-    documents: 0,
-    people: 0,
-    selfie: 0,
-  });
+  const { albums } = useLibrary();
   const [scrollTop, setScrollTop] = useState(0);
-  
-  useEffect(() => {
-    const loadedAlbums = MediaService.getAlbums();
-    setAlbums(loadedAlbums);
 
-    // Best-effort counts (full system classification not modelled in sim)
-    const screenshotCount = MediaService.getMediaItems({ albumId: 'screenshots' }).length;
-    const cameraCount = MediaService.getMediaItems({ albumId: 'camera' }).length;
-    setMoreCounts(prev => ({
-      ...prev,
-      documents: screenshotCount,
-      selfie: cameraCount,
-    }));
-  }, []);
-  
   // Separate into main albums and app albums
   const systemAlbums = albums.filter(a => a.type === 'system');
   const appAlbums = albums.filter(a => a.type === 'app');
@@ -752,12 +658,12 @@ const AlbumsPage: React.FC = () => {
       <GalleryTopBar
         scrollTop={scrollTop}
         rightSlots={[
-          <button type="button" className="w-10 h-10 flex items-center justify-center active:opacity-60" aria-label={s.search_label}>
+          <button type="button" className="w-10 h-10 flex items-center justify-center active:opacity-60" aria-label={s.search_label} onClick={() => go('search.open')}>
             <IcSearch size={22} className="text-slate-900" />
           </button>,
-          null,
-          <button type="button" className="w-10 h-10 flex items-center justify-center active:opacity-60" aria-label={s.more_label}>
-            <IcMoreVert size={22} className="text-slate-900" />
+          <button type="button" className="flex h-10 w-10 items-center justify-center"
+            aria-label={s.favorites_title} onClick={() => go('favorites.open')}>
+            <IcHeart size={22} className="text-slate-900" />
           </button>
         ]}
       />
@@ -785,7 +691,7 @@ const AlbumsPage: React.FC = () => {
                   className="text-left active:scale-[0.98] transition-transform"
                 >
                   <div className="aspect-square bg-slate-100 rounded-2xl overflow-hidden border border-slate-100">
-                    {album.coverUri ? (
+                    {album.coverPath ? (
                       <AsyncImage
                         path={album.coverPath || ''}
                         fallbackUri={album.coverUri}
@@ -821,7 +727,7 @@ const AlbumsPage: React.FC = () => {
                       className="text-left active:scale-[0.98] transition-transform"
                     >
                       <div className="aspect-square bg-slate-100 rounded-2xl overflow-hidden border border-slate-100">
-                        {album.coverUri ? (
+                        {album.coverPath ? (
                           <AsyncImage
                             path={album.coverPath || ''}
                             fallbackUri={album.coverUri}
@@ -850,310 +756,6 @@ const AlbumsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Tools / More list */}
-        <div className="mt-4 bg-app-surface rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
-          {/* Section: 创作 */}
-          <div className="px-4 pt-4 pb-2 flex items-center justify-between">
-            <div className="text-[18px] font-semibold text-slate-900">{s.creation_title}</div>
-            <IcNavForward size={18} className="text-slate-400" />
-          </div>
-          <div className="divide-y divide-slate-100">
-            <button type="button" className="w-full px-4 py-3 flex items-center justify-between active:bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-slate-100 flex items-center justify-center">
-                  <IcGrid size={18} className="text-slate-600" />
-                </div>
-                <div className="text-[15px] font-medium text-slate-900">{s.creation_collage}</div>
-              </div>
-              <IcNavForward size={18} className="text-slate-300" />
-            </button>
-
-            <button type="button" className="w-full px-4 py-3 flex items-center justify-between active:bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-orange-100 flex items-center justify-center">
-                  <IcScissors size={18} className="text-orange-500" />
-                </div>
-                <div className="text-[15px] font-medium text-slate-900">{s.creation_video_edit}</div>
-              </div>
-              <IcNavForward size={18} className="text-slate-300" />
-            </button>
-
-            <button type="button" className="w-full px-4 py-3 flex items-center justify-between active:bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-blue-100 flex items-center justify-center">
-                  <IcSparkles size={18} className="text-blue-500" />
-                </div>
-                <div className="text-[15px] font-medium text-slate-900">{s.creation_smart_clip}</div>
-              </div>
-              <IcNavForward size={18} className="text-slate-300" />
-            </button>
-
-            <button type="button" className="w-full px-4 py-3 flex items-center justify-between active:bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-purple-100 flex items-center justify-center">
-                  <IcVideo size={18} className="text-purple-500" />
-                </div>
-                <div className="text-[15px] font-medium text-slate-900">{s.creation_photo_movie}</div>
-              </div>
-              <IcNavForward size={18} className="text-slate-300" />
-            </button>
-          </div>
-
-          {/* Section: 更多 */}
-          <div className="px-4 pt-5 pb-2 flex items-center justify-between">
-            <div className="text-[18px] font-semibold text-slate-900">{s.more_title}</div>
-            <IcNavForward size={18} className="text-slate-400" />
-          </div>
-          <div className="divide-y divide-slate-100">
-            <button type="button" className="w-full px-4 py-3 flex items-center justify-between active:bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-slate-100 flex items-center justify-center">
-                  <IcDelete size={18} className="text-slate-700" />
-                </div>
-                <div className="text-[15px] font-medium text-slate-900">{s.more_recently_deleted}</div>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="text-[14px] font-medium text-slate-400">{moreCounts.recentlyDeleted || ''}</div>
-                <IcNavForward size={18} className="text-slate-300" />
-              </div>
-            </button>
-
-            <button type="button" className="w-full px-4 py-3 flex items-center justify-between active:bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-slate-100 flex items-center justify-center">
-                  <IcFile size={18} className="text-slate-700" />
-                </div>
-                <div className="text-[15px] font-medium text-slate-900">{s.more_documents}</div>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="text-[14px] font-medium text-slate-400">{moreCounts.documents || ''}</div>
-                <IcNavForward size={18} className="text-slate-300" />
-              </div>
-            </button>
-
-            <button type="button" className="w-full px-4 py-3 flex items-center justify-between active:bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-slate-100 flex items-center justify-center">
-                  <IcUser size={18} className="text-slate-700" />
-                </div>
-                <div className="text-[15px] font-medium text-slate-900">{s.more_people}</div>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="text-[14px] font-medium text-slate-400">{moreCounts.people || ''}</div>
-                <IcNavForward size={18} className="text-slate-300" />
-              </div>
-            </button>
-
-            <button type="button" className="w-full px-4 py-3 flex items-center justify-between active:bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-slate-100 flex items-center justify-center">
-                  <IcCamera size={18} className="text-slate-700" />
-                </div>
-                <div className="text-[15px] font-medium text-slate-900">{s.more_selfie}</div>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="text-[14px] font-medium text-slate-400">{moreCounts.selfie || ''}</div>
-                <IcNavForward size={18} className="text-slate-300" />
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* Bottom button */}
-        <button
-          type="button"
-          className="mt-4 w-full h-12 rounded-2xl bg-slate-200/80 text-slate-800 font-semibold active:bg-slate-200"
-        >
-          {s.more_customize}
-        </button>
-      </div>
-    </div>
-  );
-};
-
-// ============================================================================
-// Favorites Page
-// ============================================================================
-const FavoritesPage: React.FC = () => {
-  const { go } = useGalleryGestures();
-  const s = useAppStrings(strings, stringsEn);
-  const favorites = useFavorites();
-  const [items, setItems] = useState<MediaItem[]>([]);
-  
-  useEffect(() => {
-    const allItems = MediaService.getMediaItems({ type: 'all' });
-    const favoriteItems = allItems.filter(i => favorites.has(i.path));
-    favoriteItems.sort((a, b) => b.createdAt - a.createdAt);
-    setItems(favoriteItems);
-  }, [favorites]);
-  
-  return (
-    <div className="h-full bg-app-surface flex flex-col">
-      {/* Header */}
-      <div className="pt-10 px-4 pb-3 bg-gradient-to-b from-white to-slate-50/50">
-        <h1 className="text-2xl font-bold bg-gradient-to-r from-red-500 to-pink-500 bg-clip-text text-transparent flex items-center gap-2">
-          <IcHeart size={24} className="text-red-500 fill-red-500" />
-          {s.favorites_title}
-        </h1>
-        <p className="text-xs text-slate-500 mt-0.5">{items.length}{s.favorites_count_suffix}</p>
-      </div>
-      
-      {/* Content */}
-      <div 
-        className="flex-1 overflow-y-auto pb-24 no-scrollbar"
-        data-scroll-container="main"
-        data-scroll-direction="vertical"
-      >
-        {items.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-slate-400">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-red-50 to-pink-50 flex items-center justify-center mb-4">
-              <IcHeart size={36} className="text-red-200" />
-            </div>
-            <span className="text-lg font-medium text-slate-500">{s.favorites_empty_title}</span>
-            <span className="text-sm text-slate-400 mt-1">{s.favorites_empty_desc}</span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-(--app-grid-gap)">
-            {items.map(item => (
-              <PhotoGridItem
-                key={item.id}
-                item={item}
-                onClick={() => go('photo.open', { path: encodeURIComponent(item.path), from: 'favorites' })}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-// ============================================================================
-// Album Detail Page
-// ============================================================================
-const AlbumDetailPage: React.FC = () => {
-  const { go, back, bindBack } = useGalleryGestures();
-  const { albumId } = useParams<{ albumId: string }>();
-  const s = useAppStrings(strings, stringsEn);
-  const [items, setItems] = useState<MediaItem[]>([]);
-  const [albumName, setAlbumName] = useState('');
-  const [selectMode, setSelectMode] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
-    const albums = MediaService.getAlbums();
-    const album = albums.find(a => a.id === albumId);
-    setAlbumName(album?.name || s.album_default_name);
-    
-    const loadedItems = MediaService.getMediaItems({ albumId });
-    loadedItems.sort((a, b) => b.createdAt - a.createdAt);
-    setItems(loadedItems);
-  }, [albumId]);
-  
-  const handleSelect = (path: string) => {
-    const newSelected = new Set(selected);
-    if (newSelected.has(path)) {
-      newSelected.delete(path);
-    } else {
-      newSelected.add(path);
-    }
-    setSelected(newSelected);
-  };
-  
-  // Group by date, sorted newest first
-  const groupedItems = useMemo(() => {
-    const groups = new Map<string, { timestamp: number; items: MediaItem[] }>();
-
-    items.forEach(item => {
-      const date = TimeService.fromTimestamp(item.createdAt);
-      const dateKey = `${date.getMonth() + 1}${s.gallery_month_suffix}${date.getDate()}${s.gallery_day_suffix}`;
-      
-      if (!groups.has(dateKey)) {
-        const dayStart = TimeService.fromLocalParts(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-        groups.set(dateKey, { timestamp: dayStart, items: [] });
-      }
-      groups.get(dateKey)!.items.push(item);
-    });
-    
-    return Array.from(groups.entries())
-      .sort((a, b) => b[1].timestamp - a[1].timestamp)
-      .map(([date, { items }]) => ({ date, items }));
-  }, [items, s]);
-  
-  return (
-    <div className="h-full bg-app-surface flex flex-col">
-      {/* Header */}
-      <div className="pt-10 px-2 pb-2 flex items-center justify-between bg-app-surface border-b border-slate-100">
-        <div className="flex items-center gap-1">
-          <button 
-            {...bindBack()}
-            className="w-10 h-10 flex items-center justify-center active:bg-slate-100 rounded-full"
-          >
-            <IcNavBack size={26} className="text-slate-900" />
-          </button>
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">{albumName}</h1>
-            <span className="text-xs text-slate-500">{items.length}{s.photos_item_count_suffix}</span>
-          </div>
-        </div>
-        <button 
-          onClick={() => {
-            setSelectMode(!selectMode);
-            setSelected(new Set());
-          }}
-          className={`px-3 py-1.5 rounded-full text-sm font-medium mr-2 transition-all ${
-            selectMode 
-              ? 'bg-blue-500 text-white' 
-              : 'text-blue-500 active:bg-slate-100'
-          }`}
-        >
-          {selectMode ? s.album_done : s.album_select}
-        </button>
-      </div>
-      
-      {/* Photos grid */}
-      <div 
-        className="flex-1 overflow-y-auto no-scrollbar"
-        data-scroll-container="main"
-        data-scroll-direction="vertical"
-      >
-        {items.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-slate-400">
-            <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mb-4">
-              <IcImage size={40} className="text-slate-300" />
-            </div>
-            <span className="text-lg font-medium">{s.album_empty}</span>
-          </div>
-        ) : (
-          <div className="pb-6">
-            {groupedItems.map(({ date, items: dateItems }) => (
-              <div key={date}>
-                <div className="sticky top-0 z-10 px-4 py-2 bg-white/90 backdrop-blur-sm border-b border-slate-50">
-                  <span className="text-sm font-medium text-slate-600">{date}</span>
-                </div>
-                <div className="grid grid-cols-4 gap-(--app-grid-gap)">
-                  {dateItems.map(item => (
-                    <PhotoGridItem
-                      key={item.id}
-                      item={item}
-                      onClick={() => go('photo.open', { path: encodeURIComponent(item.path), album: albumId || '' })}
-                      isSelectMode={selectMode}
-                      isSelected={selected.has(item.path)}
-                      onSelect={() => handleSelect(item.path)}
-                      onLongPress={() => {
-                        if (!selectMode) {
-                          setSelectMode(true);
-                          setSelected(new Set([item.path]));
-                        }
-                      }}
-                      showFavorite
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -1371,11 +973,7 @@ const RenameDialog: React.FC<{
   onConfirm: (value: string) => void;
 }> = ({ open, onClose, defaultValue, onConfirm }) => {
   const s = useAppStrings(strings, stringsEn);
-  const [value, setValue] = useState(defaultValue);
-
-  useEffect(() => {
-    if (open) setValue(defaultValue);
-  }, [open, defaultValue]);
+  const [value, setValue] = usePageState('rename', defaultValue);
 
   if (!open) return null;
 
@@ -1393,7 +991,7 @@ const RenameDialog: React.FC<{
           <h3 className="text-[17px] font-semibold text-slate-900 text-center mb-4">{s.rename_title}</h3>
           <input
             type="text"
-            value={value}
+            data-action="gallery.rename" value={value}
             onChange={e => setValue(e.target.value)}
             placeholder={s.rename_placeholder}
             className="w-full px-4 py-3 border border-slate-200 rounded-xl text-[15px] text-slate-900 focus:outline-none focus:border-blue-500"
@@ -1430,16 +1028,13 @@ const PhotoViewerPage: React.FC = () => {
   const { path } = useParams<{ path: string }>();
   const { activityId } = useActivityContext();
   const s = useAppStrings(strings, stringsEn);
-  const favorites = useFavorites();
-  const [item, setItem] = useState<MediaItem | null>(null);
-  const [showControls, setShowControls] = useState(true);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isFav, setIsFav] = useState(false);
-  const [allItems, setAllItems] = useState<MediaItem[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [scale, setScale] = useState(1);
+  const { items: library, favorites, albums } = useLibrary();
+  const [showControls, setShowControls] = usePageState('controls', true);
+  const [rotation, setRotation] = usePageState('rotation', 0);
+  const [scale, setScale] = usePageState('zoom', 1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [toast, setToast] = useState({ message: '', visible: false });
+  const didSwipe = useRef(false);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Intent-launched mode: route is /intent/view, no :path param; read from intent payload.
@@ -1448,15 +1043,25 @@ const PhotoViewerPage: React.FC = () => {
     () => (isIntentMode ? readIntentImagePath(activityId) : null),
     [isIntentMode, activityId],
   );
-  const decodedPath = isIntentMode
-    ? intentPath || ''
-    : (path ? decodeURIComponent(path) : '');
+  const [intentPhoto, setIntentPhoto] = usePageState('intentPhoto', intentPath);
+  const decodedPath = isIntentMode ? intentPhoto ?? intentPath ?? '' : path ?? '';
 
   // Parse query params
   const searchParams = new URLSearchParams(location.search);
   const albumId = searchParams.get('album');
   const from = searchParams.get('from');
-  const modal = searchParams.get('modal') as 'more' | 'details' | 'rename' | null;
+  const modal = searchParams.get('modal');
+  const query = searchParams.get('q') ?? '';
+  const item = library.find(i => i.path === decodedPath);
+  const isFav = favorites.has(decodedPath);
+  const allItems = useMemo(() => {
+    if (isIntentMode) return decodedPath ? listSiblingImages(decodedPath) : [];
+    if (from === 'favorites') return library.filter(i => favorites.has(i.path));
+    if (from === 'search') return library.filter(i => matchesPhoto(i, query, albums));
+    if (albumId) return MediaService.getMediaItems({ albumId }).sort((a,b) => b.createdAt-a.createdAt);
+    return library;
+  }, [isIntentMode, decodedPath, library, favorites, from, albumId, query, albums]);
+  const currentIndex = allItems.findIndex(i => i.path === decodedPath);
 
   const showToast = (message: string) => {
     setToast({ message, visible: true });
@@ -1495,7 +1100,7 @@ const PhotoViewerPage: React.FC = () => {
   const doRename = async (newName: string) => {
     if (!item) return;
     const trimmed = newName.trim();
-    if (!trimmed || trimmed.includes('/') || trimmed === '.' || trimmed === '..') {
+    if (!trimmed || trimmed.includes('/') || trimmed.includes('\\') || trimmed === '.' || trimmed === '..') {
       showToast(s.rename_invalid_name);
       return;
     }
@@ -1511,91 +1116,38 @@ const PhotoViewerPage: React.FC = () => {
       return;
     }
     showToast(s.rename_success);
-    if (isIntentMode) {
-      // In ACTION_VIEW mode there's no :path segment to update, and the intent
-      // payload is fixed. Just close the rename modal — the loaded image stays
-      // visible (item state is in memory); user can back out to FileManager.
-      back();
-      return;
-    }
-    // Replace the rename modal entry with the renamed photo URL in two steps:
-    // 1) back() pops the rename modal (history entry: modal=rename → original /photo/{old})
-    // 2) navigateTo replaces the now-stale /photo/{old} entry with /photo/{new}
     back();
-    setTimeout(() => {
-      const query = new URLSearchParams();
-      if (albumId) query.set('album', albumId);
-      if (from) query.set('from', from);
-      const queryStr = query.toString();
-      const target = `/photo/${encodeURIComponent(newPath)}${queryStr ? `?${queryStr}` : ''}`;
-      navigateTo(target, { replace: true });
-    }, 0);
+    if (isIntentMode) setIntentPhoto(newPath);
+    else setTimeout(() => showPhoto(newPath), 0);
   };
 
-  useEffect(() => {
-    // Load all items for navigation
-    let items: MediaItem[];
-    if (isIntentMode) {
-      // External ACTION_VIEW: scope swipe to images in the same directory (matches real Android).
-      items = decodedPath ? listSiblingImages(decodedPath) : [];
-    } else if (from === 'favorites') {
-      const allMedia = MediaService.getMediaItems({ type: 'all' });
-      items = allMedia.filter(i => favorites.has(i.path));
-    } else if (albumId) {
-      items = MediaService.getMediaItems({ albumId });
-    } else {
-      items = MediaService.getMediaItems({ type: 'all' });
-    }
-    if (!isIntentMode) items.sort((a, b) => b.createdAt - a.createdAt);
-    setAllItems(items);
+  function showPhoto(next: string) {
+    setRotation(0);
+    setScale(1);
+    setPosition({ x: 0, y: 0 });
+    if (isIntentMode) return setIntentPhoto(next);
+    const nextQuery = new URLSearchParams(location.search);
+    nextQuery.delete('modal');
+    navigateTo('/photo/' + encodeURIComponent(next) + (nextQuery.size ? '?' + nextQuery : ''), { replace: true });
+  }
 
-    const index = items.findIndex(i => i.path === decodedPath);
-    setCurrentIndex(index >= 0 ? index : 0);
-  }, [decodedPath, albumId, favorites, from, isIntentMode]);
-  
-  useEffect(() => {
-    if (allItems.length > 0 && currentIndex >= 0 && currentIndex < allItems.length) {
-      const currentItem = allItems[currentIndex];
-      setItem(currentItem);
-      setIsFav(favorites.has(currentItem.path));
-      setScale(1);
-      setPosition({ x: 0, y: 0 });
-    }
-  }, [allItems, currentIndex, favorites]);
-  
   const handleToggleFavorite = () => {
-    if (item) {
-      const newState = setFavorite(item.path, !favorites.has(item.path));
-      setIsFav(newState);
-    }
+    if (item) changeFavorites([item.path], !isFav);
   };
-  
   const handleDelete = () => {
-    if (item) {
-      setShowDeleteConfirm(true);
-    }
+    searchParams.set('modal', 'delete');
+    navigateTo(location.pathname + '?' + searchParams);
   };
-  
   const confirmDelete = async () => {
-    if (item) {
-      await MediaService.deleteMedia(item.path);
-      setShowDeleteConfirm(false);
-      if (allItems.length <= 1) {
-        back();
-      } else {
-        const newItems = allItems.filter(i => i.path !== item.path);
-        setAllItems(newItems);
-        setCurrentIndex(Math.min(currentIndex, newItems.length - 1));
-      }
-    }
+    if (!item) return;
+    await removePhotos([item.path]);
+    back(2);
   };
-  
+
   const goToPhoto = (index: number) => {
-    if (index >= 0 && index < allItems.length) {
-      setCurrentIndex(index);
-    }
+    if (currentIndex >= 0 && allItems[index]) showPhoto(allItems[index].path);
   };
-  
+
   const handleDoubleTap = (e: React.MouseEvent) => {
     if (scale > 1) {
       setScale(1);
@@ -1606,6 +1158,7 @@ const PhotoViewerPage: React.FC = () => {
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    didSwipe.current = false;
     if (scale > 1) return; // when zoomed, drag is reserved for pan (not handled here yet)
     swipeStartRef.current = { x: e.clientX, y: e.clientY };
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -1618,6 +1171,7 @@ const PhotoViewerPage: React.FC = () => {
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy)) return;
+    didSwipe.current = true;
     if (dx < 0) goToPhoto(currentIndex + 1);
     else goToPhoto(currentIndex - 1);
   };
@@ -1629,7 +1183,7 @@ const PhotoViewerPage: React.FC = () => {
   if (!item) {
     return (
       <div className="h-full bg-app-surface flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-slate-200 border-t-slate-500 animate-spin" />
+        <button {...bindBack()} className="flex items-center gap-2"><IcNavBack size={24} />{s.viewer_back}</button>
       </div>
     );
   }
@@ -1663,7 +1217,7 @@ const PhotoViewerPage: React.FC = () => {
         <button
           type="button"
           className="w-10 h-10 flex items-center justify-end -mr-2 active:opacity-60"
-          aria-label={s.viewer_rotate}
+          onClick={() => setRotation(v => (v + 90) % 360)} aria-label={s.viewer_rotate}
         >
           <IcRefresh size={22} className="text-slate-900" />
         </button>
@@ -1672,14 +1226,14 @@ const PhotoViewerPage: React.FC = () => {
       {/* Image */}
       <div
         className="flex-1 flex items-center justify-center overflow-hidden touch-none select-none"
-        onClick={() => setShowControls(!showControls)}
+        onClick={() => { if (!didSwipe.current) setShowControls(!showControls); }}
         onDoubleClick={handleDoubleTap}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
       >
         <div
-          style={{ transform: `scale(${scale}) translate(${position.x}px, ${position.y}px)`, transition: 'transform var(--app-duration-short) var(--app-easing-standard)' }}
+          style={{ transform: `rotate(${rotation}deg) scale(${scale}) translate(${position.x}px, ${position.y}px)`, transition: 'transform var(--app-duration-short) var(--app-easing-standard)' }}
         >
           <AsyncImage
             path={item.path}
@@ -1707,19 +1261,19 @@ const PhotoViewerPage: React.FC = () => {
             <IcShare size={22} />
             <span className="text-[11px] font-medium">{s.viewer_send}</span>
           </button>
-          <button type="button" className="flex flex-col items-center gap-1 text-slate-800 active:opacity-60">
+          <button type="button" onClick={() => { openMore(); }} className="flex flex-col items-center gap-1 text-slate-800 active:opacity-60">
             <IcEdit size={22} />
             <span className="text-[11px] font-medium">{s.viewer_edit}</span>
           </button>
           <button
             type="button"
-            onClick={handleToggleFavorite}
+            aria-pressed={isFav} onClick={handleToggleFavorite}
             className={`flex flex-col items-center gap-1 active:opacity-60 ${
               isFav ? 'text-rose-500' : 'text-slate-800'
             }`}
           >
             <IcHeart size={22} className={isFav ? 'fill-rose-500' : ''} />
-            <span className="text-[11px] font-medium">{s.viewer_favorite}</span>
+            <span className="text-[11px] font-medium">{isFav ? s.unfavorite : s.viewer_favorite}</span>
           </button>
           <button
             type="button"
@@ -1743,39 +1297,24 @@ const PhotoViewerPage: React.FC = () => {
 
       {/* Delete confirmation dialog */}
       <ConfirmDialog
-        open={showDeleteConfirm}
+        open={modal === 'delete'}
         title={s.delete_photo_title}
         message={s.delete_photo_confirm_single}
         confirmText={s.action_delete}
         cancelText={s.dialog_cancel}
         danger
         onConfirm={confirmDelete}
-        onCancel={() => setShowDeleteConfirm(false)}
+        onCancel={closeModal}
       />
 
       {/* More menu popup */}
       <MorePopup
         open={modal === 'more'}
         onClose={closeModal}
-        sections={[
-          [
-            { icon: <IcAddTo size={22} strokeWidth={1.6} />, label: s.more_menu_add_to, onClick: closeModal },
-            { icon: <IcWallpaper size={22} strokeWidth={1.6} />, label: s.more_menu_set_wallpaper, onClick: closeModal },
-            { icon: <IcInfo size={22} strokeWidth={1.6} />, label: s.more_menu_details, onClick: openDetails },
-          ],
-          [
-            { icon: <IcGeneratePdf size={22} strokeWidth={1.6} />, label: s.more_menu_generate_pdf, onClick: closeModal },
-            { icon: <IcExtract size={22} strokeWidth={1.6} />, label: s.more_menu_extract, hasMore: true, onClick: closeModal },
-          ],
-          [
-            { icon: <IcDocEdit size={22} strokeWidth={1.6} />, label: s.more_menu_doc_edit, onClick: closeModal },
-            { icon: <IcWatermark size={22} strokeWidth={1.6} />, label: s.more_menu_watermark, onClick: closeModal },
-          ],
-          [
-            { icon: <IcClipboard size={22} strokeWidth={1.6} />, label: s.more_menu_clipboard, onClick: closeModal },
-            { icon: <IcRename size={22} strokeWidth={1.6} />, label: s.more_menu_rename, onClick: openRename },
-          ],
-        ]}
+        sections={[[
+          { icon: <IcInfo size={22} />, label: s.more_menu_details, onClick: openDetails },
+          { icon: <IcRename size={22} />, label: s.more_menu_rename, onClick: openRename },
+        ]]}
       />
 
       {/* Photo details fullscreen */}
@@ -1785,12 +1324,12 @@ const PhotoViewerPage: React.FC = () => {
       />
 
       {/* Rename dialog */}
-      <RenameDialog
-        open={modal === 'rename'}
+      {modal === 'rename' && <RenameDialog
+        open
         onClose={closeModal}
         defaultValue={item.name}
         onConfirm={doRename}
-      />
+      />}
 
       <Toast message={toast.message} visible={toast.visible} />
     </div>
@@ -1801,24 +1340,13 @@ const PhotoViewerPage: React.FC = () => {
 // Main Home Page (with tabs)
 // ============================================================================
 const HomePage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<HomeTab>('photos');
-  const [isSelectMode, setIsSelectMode] = useState(false);
-  
-  const renderContent = () => {
-    switch (activeTab) {
-      case 'photos':
-        return <PhotosPage onSelectModeChange={setIsSelectMode} />;
-      case 'albums':
-        return <AlbumsPage />;
-      default:
-        return <PhotosPage onSelectModeChange={setIsSelectMode} />;
-    }
-  };
-  
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'albums' ? 'albums' : 'photos';
   return (
     <div className="h-full relative">
-      {renderContent()}
-      {!isSelectMode && <FloatingTabPill activeTab={activeTab} onTabChange={setActiveTab} />}
+      {tab === 'albums' ? <AlbumsPage /> : <PhotosPage />}
+      {!params.has('mode') && <FloatingTabPill activeTab={tab} onTabChange={next =>
+        setParams(next === 'albums' ? { tab: 'albums' } : {}, { replace: true })} />}
     </div>
   );
 };
@@ -1844,7 +1372,7 @@ export const GalleryApp: React.FC = () => {
   return (
     <div className="h-full w-full" style={cssVars as React.CSSProperties}>
     <MemoryRouter>
-      <GalleryNavigationHandler />
+      <GalleryNavigationHandler>
       <style>{`
         @keyframes slide-up {
           from { transform: translateY(100%); }
@@ -1870,11 +1398,13 @@ export const GalleryApp: React.FC = () => {
       `}</style>
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route path="/favorites" element={<FavoritesPage />} />
-        <Route path="/album/:albumId" element={<AlbumDetailPage />} />
+        <Route path="/favorites" element={<PhotosPage />} />
+        <Route path="/search" element={<PhotosPage />} />
+        <Route path="/album/:albumId" element={<PhotosPage />} />
         <Route path="/intent/view" element={<PhotoViewerPage />} />
         <Route path="/photo/:path" element={<PhotoViewerPage />} />
       </Routes>
+      </GalleryNavigationHandler>
     </MemoryRouter>
     </div>
   );

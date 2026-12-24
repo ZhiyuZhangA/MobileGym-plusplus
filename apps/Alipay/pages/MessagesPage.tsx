@@ -74,7 +74,7 @@ export const MessagesPage: React.FC = () => {
           <span className="text-xl font-bold text-gray-900 flex-shrink-0">
             {s.messages}{totalUnread > 0 && `(${totalUnread})`}
           </span>
-          <button className="text-gray-500 flex-shrink-0" onClick={markAllRead}><IcBroom size={18} /></button>
+          <button className="text-gray-500 flex-shrink-0" onClick={() => markAllRead(conversations)}><IcBroom size={18} /></button>
           <div className="flex-1 bg-app-surface rounded-full flex items-center px-3 py-1.5">
             <IcSearch size={14} className="text-gray-400 mr-1.5" />
             <input
@@ -166,7 +166,10 @@ export const MessagesPage: React.FC = () => {
                     <span className="text-xs text-gray-400">{formatConvTime(conv.lastTimestamp, isEnglish)}</span>
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-2">
-                    <div className="text-xs text-gray-500 truncate">{conv.lastContent}</div>
+                    <div className="flex min-w-0 items-center gap-1 text-xs text-gray-500">
+                      {chatHistory[conv.id]?.at(-1)?.billId && <IcTransfer size={15} className="shrink-0 text-orange-500" />}
+                      <span className="truncate">{conv.lastContent}</span>
+                    </div>
                     {unread > 0 && (
                       <span className="bg-red-500 text-white text-[10px] rounded-full min-w-4 h-4 px-1 flex items-center justify-center leading-none shrink-0">
                         {conv.kind === 'box' && unread > 9 ? '9+' : unread}

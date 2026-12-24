@@ -132,6 +132,10 @@ export interface FSNode {
 
   // Storage location marker
   storage: 'preset' | 'indexeddb' | 'memory';
+  /** Backend phones keep bundled resources by original path and user files as base64. */
+  favorite?: boolean;
+  asset?: string | null;
+  content?: string | null;
 
   // Media-specific properties
   thumbnailUri?: string;        // Thumbnail for images/videos

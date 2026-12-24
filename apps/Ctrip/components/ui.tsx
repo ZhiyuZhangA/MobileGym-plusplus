@@ -95,16 +95,17 @@ export function usePanel(key: string = 'panel') {
   const value = searchParams.get(key);
   const open = useCallback(
     (v: string, extra?: Record<string, string>) => {
-      setSearchParams((p) => {
+      setSearchParams((previous) => {
+        const p = new URLSearchParams(previous);
         p.set(key, v);
         if (extra) for (const [k2, v2] of Object.entries(extra)) p.set(k2, v2);
         return p;
-      }, { replace: false });
+      }, { replace: true });
     },
     [key, setSearchParams],
   );
   const close = useCallback(() => {
-    setSearchParams((p) => { p.delete(key); return p; }, { replace: true });
+    setSearchParams((previous) => { const next = new URLSearchParams(previous); next.delete(key); return next; }, { replace: true });
   }, [key, setSearchParams]);
   return { value, open, close, searchParams };
 }

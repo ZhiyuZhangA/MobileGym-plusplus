@@ -11,7 +11,8 @@ export interface ChatMessage {
   senderId: string;
   content: string;
   timestamp: number;
-  type: 'text' | 'image';
+  type: 'text' | 'image' | 'note';
+  noteId?: string;
 }
 
 export interface ChatConversation {

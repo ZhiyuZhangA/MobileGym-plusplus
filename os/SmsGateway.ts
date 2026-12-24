@@ -1,14 +1,19 @@
+import { getEffectiveTelephony } from './managers/registry';
+import { snapshotSimNumbers } from './backendSystem';
 import BroadcastBus from './BroadcastBus';
+import type { SmsVerification } from '../system/Sms/types';
 
 export interface SmsGatewayIncomingMessage {
   from: string;
   body: string;
+  verification?: SmsVerification;
 }
 
 export interface SmsGatewayVerificationOptions {
   from: string;
   codeLength?: number;
   template?: string;
+  verification?: SmsVerification;
 }
 
 function clampInt(n: unknown, fallback: number, min: number, max: number): number {
@@ -45,6 +50,10 @@ function renderTemplate(template: string, vars: Record<string, string>): string 
 }
 
 export const SmsGateway = {
+  canReceive(number: string) {
+    const sims = snapshotSimNumbers() ?? getEffectiveTelephony().sims.map(sim => sim.phoneNumber);
+    return /^1[0-9]{10}$/.test(number) && sims.some(sim => sim.replace(/^\+86|[ -]/g, '') === number);
+  },
   /**
    * Simulate receiving an SMS verification code (returns the generated code).
    */
@@ -52,13 +61,16 @@ export const SmsGateway = {
     const from = String(opts?.from ?? '').trim();
     if (!from) throw new Error('[SmsGateway] "from" is required');
 
+    if (opts.verification && !SmsGateway.canReceive(opts.verification.recipient)) {
+      throw new Error('[SmsGateway] Recipient is not on this phone');
+    }
     const code = generateNumericCode(opts?.codeLength ?? 6);
     const tpl = typeof opts?.template === 'string' && opts.template.trim()
       ? opts.template
       : '【{app}】验证码：{code}，5分钟内有效';
     const body = renderTemplate(tpl, { app: from, code });
 
-    SmsGateway.receiveMessage({ from, body });
+    SmsGateway.receiveMessage({ from, body, verification: opts.verification });
     return { code };
   },
 
@@ -76,7 +88,7 @@ export const SmsGateway = {
 
     BroadcastBus.sendBroadcast({
       action: 'android.provider.Telephony.SMS_RECEIVED',
-      extras: { from, body },
+      extras: { from, body, verification: opts.verification },
     });
   },
 };

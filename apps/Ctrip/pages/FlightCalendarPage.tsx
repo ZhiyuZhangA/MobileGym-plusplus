@@ -1,3 +1,4 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCtripGestures } from '../hooks/useCtripGestures';
@@ -6,7 +7,7 @@ import { TopBar, Switch } from '../components/ui';
 import { useCtripStore } from '../state';
 import { flightPriceOn, isFlightAvailableOn } from '../utils/flightAvailability';
 import { routeStationMatches } from '../utils/searchCity';
-import { daysInMonth, startOfSystemDay } from '../utils/travelDate';
+import { daysInMonth, startOfSystemDay, monthStart, formatMonthDay, dateFromMonthDay } from '../utils/travelDate';
 
 /** 机票日历：选日期时带上 from/to/date/direct。 */
 export default function FlightCalendarPage() {
@@ -16,10 +17,15 @@ export default function FlightCalendarPage() {
   const from = sp.get('from') || '上海';
   const to = sp.get('to') || '潍坊';
   const passengers = sp.get('passengers') || '';
-  const [direct, setDirect] = React.useState(false);
+  const [direct, setDirect] = usePageState('direct', sp.get('direct')==='1');
   const flights = useCtripStore((st) => st.flights);
   const recordTaskAudit = useCtripStore((st) => st.recordTaskAudit);
   const today = React.useMemo(() => startOfSystemDay(), []);
+  const [month,setMonth] = React.useState(() => {
+    const day = dateFromMonthDay(sp.get('date') || formatMonthDay(today));
+    return (day.getMonth()-today.getMonth()+12)%12;
+  });
+  const first = monthStart(month);
   const routeFlights = flights.filter((f) => routeStationMatches(f.from, from) && routeStationMatches(f.to, to));
   const priceOf = (date: string) => {
     const available = routeFlights.filter((f) => isFlightAvailableOn(f, date) && (!direct || !f.transfer));
@@ -39,22 +45,25 @@ export default function FlightCalendarPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto pb-4" data-scroll-container="main" data-scroll-direction="vertical">
-        <div className="text-center text-[15px] font-semibold py-3">{today.getFullYear()}年{today.getMonth() + 1}月</div>
+        <div className="text-center text-[15px] font-semibold py-3"><button className="px-5 disabled:opacity-30" disabled={!month} onClick={()=>setMonth(month-1)}>上月</button>
+          {first.getFullYear()}年{first.getMonth()+1}月
+          <button className="px-5 disabled:opacity-30" disabled={month>=3} onClick={()=>setMonth(month+1)}>下月</button></div>
         <div className="grid grid-cols-7 text-center text-[11px] text-[#999999] pb-1">
           {['日', '一', '二', '三', '四', '五', '六'].map((w) => <div key={w}>{w}</div>)}
         </div>
         <div className="grid grid-cols-7 gap-y-1 px-1">
-          {Array.from({ length: daysInMonth(today) }, (_, i) => i + 1).map((d) => {
-            const date = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          {Array.from({length:first.getDay()},(_,i)=><span key={'blank'+i}/>)}
+          {Array.from({ length: daysInMonth(first) }, (_, i) => i + 1).map((d) => {
+            const date = `${String(first.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
             const p = priceOf(date);
             const low = p !== null && p < 620;
-            const selected = d === today.getDate();
+            const selected = date === (sp.get('date') || formatMonthDay(today));
             return (
               <button
-                key={d}
+                key={d} disabled={month===0 && d<today.getDate()} aria-label={'出发日期 '+date}
                 {...bindTap({ kind: 'action', id: 'flightCalendar.pick' }, {
                   params: { from, to, date, passengers, direct: direct ? '1' : '0' },
-                  onTrigger: () => go('flightCalendar.pick', { from, to, date, passengers, direct: direct ? '1' : '0' }),
+                  onTrigger: () => go('flightCalendar.pick', { from, to, date, passengers, direct: direct ? '1' : '0' }, {popTo:'/flight/search',mode:'replace'}),
                 })}
                 className={`flex flex-col items-center py-1.5 rounded border-none cursor-pointer ${selected ? 'bg-[#0086F6] text-white' : 'bg-transparent'}`}
               >

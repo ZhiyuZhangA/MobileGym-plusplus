@@ -1,9 +1,11 @@
+import { useComposerDraft, slackDrafts } from '../backend';
+import { LocalFiles } from '../components/LocalFiles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useSlackGestures } from '../hooks/useSlackGestures';
 import { useI18n } from '../i18n';
 import { useSlackStore, ME } from '../state';
-import { copyToClipboard, pickImages } from '../utils/osCaps';
+import { copyToClipboard } from '../utils/osCaps';
 import { NEUTRAL, GREEN } from '../res/colors';
 import { IcBack, IcHuddle, IcSaved, IcOverflow, IcForwardMsg, IcCheck } from '../res/icons';
 import MessageBlock from '../components/MessageBlock';
@@ -11,7 +13,7 @@ import MessageList from '../components/MessageList';
 import Composer from '../components/Composer';
 import MessageMenuSheet from '../components/conversation/MessageMenuSheet';
 import EmojiPickerSheet from '../components/conversation/EmojiPickerSheet';
-import type { Attachment, Message } from '../types';
+import type { Message } from '../types';
 
 /**
  * 消息列详情页：父消息 → 分隔行（N 条回复 + 书签 / 转发 / …）→ 回复列表 → 「添加回复」输入栏。
@@ -37,9 +39,8 @@ const ThreadPage: React.FC = () => {
   const showToast = useSlackStore((s) => s.showToast);
   const notImplemented = useSlackStore((s) => s.notImplemented);
 
-  const [text, setText] = useState('');
-  const [alsoSend, setAlsoSend] = useState(false);
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const { text, setText, attachment, setAttachment, openFiles, commit, restoring } = useComposerDraft(conv, messageId);
+  const [alsoSend, setAlsoSend] = slackDrafts.useDraftField(['threads', messageId], 'alsoSend', false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const parent = messages.find((m) => m.id === messageId);
@@ -49,7 +50,9 @@ const ThreadPage: React.FC = () => {
     [messages, messageId],
   );
 
+  const restoredCount = useRef(restoring.current ? replies.length : null);
   useEffect(() => {
+    if (restoredCount.current === replies.length) return;
     bottomRef.current?.scrollIntoView({ block: 'end' });
     markThreadRead(messageId);
   }, [replies.length, messageId, markThreadRead]);
@@ -60,11 +63,12 @@ const ThreadPage: React.FC = () => {
 
   const send = () => {
     if (!text.trim() && !attachment) return;
-    sendMessage(convId, text, {
+    commit(() => sendMessage(convId, text, {
       threadParentId: messageId,
       alsoSent: alsoSend,
       attachments: attachment ? [attachment] : [],
-    });
+    }));
+    setAlsoSend(false);
     setText('');
     setAttachment(null);
   };
@@ -75,6 +79,7 @@ const ThreadPage: React.FC = () => {
   };
 
   const bindsOf = (m: Message) => ({
+    attachment: (index: number) => bindTap('slack.channel.openimage', { params: { messageId: m.id, index } }),
     longPress: bindLongPress('slack.thread.openmessagemenu', {
       params: { convId, messageId, msg: m.id },
     }),
@@ -201,22 +206,7 @@ const ThreadPage: React.FC = () => {
           removeAttachment: action('slack.thread.attach.remove', () => setAttachment(null)),
           tool: (id) => {
             if (id === 'attach')
-              return action('slack.thread.attach.toast', () => {
-                void pickImages({ multiple: false, maxSelect: 1 }).then((r) => {
-                  if (r.cancelled || !r.selected.length) return;
-                  const selected = r.selected[0];
-                  setAttachment({
-                    kind: 'image',
-                    name: selected.name,
-                    uri: selected.path || selected.uri,
-                    color: '#DDDDDD',
-                    ratio:
-                      selected.width && selected.height
-                        ? selected.width / selected.height
-                        : 1.5,
-                  });
-                });
-              });
+              return action('slack.thread.attach.toast', openFiles);
             if (id === 'format') return action('slack.thread.format.toast', notImplemented);
             if (id === 'emoji')
               return bindTap('slack.thread.openemoji', { params: { convId, messageId } });
@@ -225,6 +215,7 @@ const ThreadPage: React.FC = () => {
         }}
       />
 
+      {sheet === 'localFiles' && <LocalFiles onPick={setAttachment} close={() => back()} />}
       {sheet === 'messageMenu' && target && (
         <MessageMenuSheet
           mine={target.userId === ME}

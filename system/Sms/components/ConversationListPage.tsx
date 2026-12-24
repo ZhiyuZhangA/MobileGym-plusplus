@@ -1,8 +1,12 @@
+import {ensureContactsProviderRegistered} from '@/os/providers/ContactsProvider';
+import ContentResolver from '@/os/ContentResolver';
+import {useSmsStore} from '../state';
 import React from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { IcSearch, IcAdd, IcClose } from '../res/icons';
 import { ConversationItem } from './ConversationItem';
 import { Toast } from '@/os/components/Toast';
+import { smsDrafts } from '../backend';
 import { markAllRead, markConversationRead, markConversationUnread, deleteConversation, pinConversation, useSmsProviderState } from '../state';
 import { strings } from '../res/strings';
 import { stringsEn } from '../res/strings.en';
@@ -35,7 +39,7 @@ export const ConversationListPage: React.FC = () => {
     const { go } = useSmsGestures();
     const { conversations, messagesByConversationId } = useSmsProviderState();
     const s = useAppStrings(strings, stringsEn);
-    const [query, setQuery] = React.useState('');
+    const [query, setQuery] = smsDrafts.useDraftField(['search'], 'query', '');
     const [toast, setToast] = React.useState<{ visible: boolean; message: string }>({ visible: false, message: '' });
     const [searchParams, setSearchParams] = useSearchParams();
     const routerNavigate = useNavigate();
@@ -45,6 +49,8 @@ export const ConversationListPage: React.FC = () => {
         [menuConvId, conversations],
     );
 
+    const key = 'blocked:'+(menuConv?.phoneNumber||menuConv?.sender);
+    const blocked = useSmsStore(s=>s.settings[key]);
     const longPressRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     const longPressFiredRef = React.useRef(false);
 
@@ -192,9 +198,18 @@ export const ConversationListPage: React.FC = () => {
                                 label: menuConv.isPinned ? s.menu_unpin : s.menu_pin,
                                 action: () => { pinConversation(menuConv.id, !menuConv.isPinned); closeMenu(); },
                             },
-                            { label: s.menu_block, action: closeMenu },
-                            { label: s.menu_add_contact, action: closeMenu },
-                            { label: s.menu_encrypt, action: closeMenu },
+                            { label: blocked?'移出黑名单':s.menu_block, action: () => {
+                                    useSmsStore.getState().updateSettings({[key]:!blocked});
+                                    closeMenu();
+                                }},
+                                ...(menuConv.phoneNumber ? [{ label: s.menu_add_contact, action: () => {
+                                    ensureContactsProviderRegistered();
+                                    const phone=menuConv.phoneNumber!;
+                                    const hits=ContentResolver.query<{phones?:{number:string}[]}>('content://contacts/contacts?phone='+encodeURIComponent(phone));
+                                    const exists=hits.items.some(c=>c.phones?.some(p=>p.number.replace(/\s/g,'')===phone));
+                                    if(!exists) ContentResolver.insert('content://contacts/contacts',{displayName:menuConv.sender,phone});
+                                    closeMenu();showToast(exists?'联系人已存在':'已添加到联系人');
+                                }}]:[]),
                         ].map((item) => (
                             <button
                                 key={item.label}

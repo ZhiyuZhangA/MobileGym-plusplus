@@ -23,6 +23,11 @@ export const strings = {
   photos_done: '完成',
 
   // --- Search / filter labels ---
+  select_all: '全选',
+  clear_selection: '取消全选',
+  unfavorite: '取消收藏',
+  search_hint: '文件名、相册或日期',
+  no_matches: '没有匹配的照片',
   search_label: '搜索',
   filter_label: '筛选',
   more_label: '更多',
@@ -65,7 +70,7 @@ export const strings = {
   favorites_title: '收藏',
   favorites_count_suffix: ' 张照片',
   favorites_empty_title: '暂无收藏',
-  favorites_empty_desc: '点击照片右上角的心形图标收藏',
+  favorites_empty_desc: '打开照片，点击底部的收藏按钮',
 
   // --- Album detail page ---
   album_default_name: '相册',

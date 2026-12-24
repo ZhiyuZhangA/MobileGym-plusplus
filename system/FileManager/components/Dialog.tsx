@@ -1,7 +1,8 @@
+import { fileDrafts } from '../backend';
 /**
  * Dialog Components for FileManager
  */
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { FSNode } from '../../../os/types';
 import * as FileSystem from '../../../os/FileSystemService';
 import { getFileIcon, getFileIconColor } from '../utils/fileUtils';
@@ -51,19 +52,19 @@ interface InputDialogProps {
   confirmText?: string;
 }
 
-export const InputDialog: React.FC<InputDialogProps> = ({
+export const InputDialog: React.FC<InputDialogProps> = props =>
+  props.open ? <ActiveInputDialog key={props.defaultValue} {...props} /> : null;
+
+const ActiveInputDialog: React.FC<InputDialogProps> = ({
   open, onClose, title, placeholder, defaultValue = '', onConfirm, confirmText
 }) => {
   const s = useAppStrings(strings, stringsEn);
   const effectiveConfirmText = confirmText ?? s.dialog_confirm;
-  const [value, setValue] = useState(defaultValue);
+  const [value, setValue] = fileDrafts.useDraftField(['dialog'], 'name', defaultValue);
   
-  useEffect(() => {
-    if (open) setValue(defaultValue);
-  }, [open, defaultValue]);
-  
+  const valid = Boolean(value.trim()) && !['.', '..'].includes(value.trim()) && !/[\\/\0]/.test(value);
   const handleConfirm = () => {
-    if (value.trim()) {
+    if (valid) {
       onConfirm(value.trim());
       // Note: onConfirm is responsible for closing the dialog via back()
     }
@@ -72,7 +73,7 @@ export const InputDialog: React.FC<InputDialogProps> = ({
   return (
     <Dialog open={open} onClose={onClose} title={title}>
       <input
-        type="text"
+        type="text" data-action="fileName"
         value={value}
         onChange={e => setValue(e.target.value)}
         placeholder={placeholder}
@@ -80,7 +81,7 @@ export const InputDialog: React.FC<InputDialogProps> = ({
         autoFocus
         onKeyDown={e => e.key === 'Enter' && handleConfirm()}
       />
-      <div className="flex gap-3 mt-5">
+      <div className="flex gap-3 mt-5" data-keep-keyboard="true" onPointerDown={e => e.preventDefault()}>
         <button
           onClick={onClose}
           className="flex-1 py-3 rounded-xl bg-gray-100 text-[15px] font-medium text-gray-700"
@@ -89,7 +90,7 @@ export const InputDialog: React.FC<InputDialogProps> = ({
         </button>
         <button
           onClick={handleConfirm}
-          disabled={!value.trim()}
+          disabled={!valid}
           className="flex-1 py-3 rounded-xl bg-blue-500 text-[15px] font-medium text-white disabled:opacity-50"
         >
           {effectiveConfirmText}

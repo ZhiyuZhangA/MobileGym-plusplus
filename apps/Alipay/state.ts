@@ -166,15 +166,13 @@ export interface AlipayActions {
   setTransferReceipt: (receipt: AlipayStoreState['transferReceipt']) => void;
   setLastPaymentHint: (hint: string | null) => void;
   // Payment extensions
-  bindBankCard: (card: Omit<AlipayBankCard, 'bound'>) => void;
-  unbindBankCard: (cardId: string) => void;
-  addBankCard: (params: { bankName: string; cardNumber?: string; available?: number; bound?: boolean }) => AlipayBankCard;
+  setCardBound: (id: string, bound: boolean) => void;
   upsertSubscription: (sub: AlipaySubscription) => void;
   redeemRechargeCard: (code: string) => { ok: boolean; value?: number; reason?: string };
   setPaymentPassword: (oldPwd: string | null, newPwd: string) => { ok: boolean; reason?: string };
   sendChatMessage: (conversationId: string, text: string, shot?: {id: string; source: string}) => void;
-  markConversationRead: (conversationId: string) => void;
-  markAllConversationsRead: () => void;
+  markConversationRead: (conversation: ConversationItem) => void;
+  markAllConversationsRead: (conversations: ConversationItem[]) => void;
   addBillSearchHistory: (keyword: string) => void;
   clearBillSearchHistory: () => void;
 }
@@ -318,7 +316,7 @@ export const useAlipayStore = createAppStoreWithActions<AlipayStoreState, Alipay
       const bill = transferRecords.find(row => row.id === billId);
       if (!bill?.recipientId || bill.kind !== 'transfer' || bill.delta >= 0 || bill.notification) return;
       const notification: ChatMessage = {
-        id: 'notice_' + billId, senderId: 'self', type: 'transfer',
+        id: 'notice_' + billId, senderId: 'self', type: 'text',
         content: text, timestamp: TimeService.now(),
       };
       set({ transferRecords: transferRecords.map(row => row === bill ? { ...row, notification } : row) });
@@ -373,67 +371,8 @@ export const useAlipayStore = createAppStoreWithActions<AlipayStoreState, Alipay
     },
 
     // ── Payment extensions ───────────────────────────────────────
-    bindBankCard: (card) => {
-      const s = get();
-      const newCard: AlipayBankCard = { ...card, bound: true };
-      const exists = s.bankCards.some(c => c.id === card.id);
-      if (exists) {
-        set({
-          bankCards: s.bankCards.map(c => c.id === card.id ? newCard : c),
-        });
-      } else {
-        set({
-          bankCards: [...s.bankCards, newCard],
-        });
-      }
-    },
-
-    unbindBankCard: (cardId) => {
-      const s = get();
-      set({
-        bankCards: s.bankCards.map(c => c.id === cardId ? { ...c, bound: false } : c),
-      });
-    },
-
-    addBankCard: (params) => {
-      const bankName = String(params.bankName || '').trim() || '银行卡';
-      const digits = String(params.cardNumber || '').replace(/\D/g, '');
-      const last4 = digits.slice(-4) || String(Math.floor(Math.random() * 10000)).padStart(4, '0');
-      const bankCodeMap: Record<string, string> = {
-        建设银行: 'ccb', 工商银行: 'icbc', 农业银行: 'abc', 中国银行: 'boc',
-        邮储银行: 'psbc', 邮政储蓄银行: 'psbc', 招商银行: 'cmb', 交通银行: 'bcm',
-        中信银行: 'citic', 民生银行: 'cmbc', 光大银行: 'ceb', 兴业银行: 'cib', 浦发银行: 'spdb',
-      };
-      const baseCode = Object.entries(bankCodeMap).find(([k]) => bankName.includes(k))?.[1] || 'card';
-      const bound = typeof params.bound === 'boolean' ? params.bound : true;
-      const explicitAvailable = Number.isFinite(params.available) ? Number(params.available) : null;
-      const s = get();
-
-      // Inherit available from existing unbound card: last4 → explicit bankCode → legacy id prefix
-      let donor = s.bankCards.find(c => c.last4 === last4 && !c.bound);
-      if (!donor) {
-        donor = s.bankCards.find(c => !c.bound && String((c as any).bankCode || '') === baseCode);
-      }
-      if (!donor) {
-        donor = s.bankCards.find(c => c.id.startsWith(baseCode) && !c.bound && c.available !== 1000);
-      }
-      const available = (explicitAvailable === null || explicitAvailable === 1000) && donor
-        ? donor.available
-        : explicitAvailable ?? 1000;
-
-      let newId = `${baseCode}_${last4}`;
-      const used = new Set(s.bankCards.map(c => c.id));
-      let suffix = 1;
-      while (used.has(newId)) {
-        suffix += 1;
-        newId = `${baseCode}_${last4}_${suffix}`;
-      }
-      const next: AlipayBankCard = { id: newId, bankName, last4, bound, available };
-      const remainingCards = donor
-        ? s.bankCards.filter(c => c !== donor)
-        : s.bankCards;
-      set({ bankCards: [next, ...remainingCards] });
-      return next;
+    setCardBound: (id, bound) => {
+      set(s => ({ bankCards: s.bankCards.map(c => c.id === id ? { ...c, bound } : c) }));
     },
 
     upsertSubscription: (sub) => {
@@ -524,31 +463,22 @@ export const useAlipayStore = createAppStoreWithActions<AlipayStoreState, Alipay
       set({ conversations: nextConversations, chatHistory: history });
     },
 
-    markConversationRead: (conversationId) => {
-      const s = get();
-      const idx = s.conversations.findIndex(c => c.id === conversationId);
-      if (idx < 0) return;
-      const conv = s.conversations[idx];
-      const history = s.chatHistory[conversationId] || [];
-      const latestTs = history.length > 0 ? history[history.length - 1].timestamp : TimeService.now();
-      const updated: ConversationItem = {
-        ...conv,
-        lastReadAt: Math.max(latestTs, TimeService.now()),
-      };
-      set({
-        conversations: s.conversations.map((c, i) => i === idx ? updated : c),
-      });
+    markConversationRead: (conversation) => {
+      const { conversations } = get();
+      const existing = conversations.find(c => c.id === conversation.id);
+      const lastReadAt = Math.max(conversation.lastTimestamp, TimeService.now());
+      if (existing && existing.lastReadAt >= lastReadAt) return;
+      set({ conversations: existing
+        ? conversations.map(c => c === existing ? { ...c, lastReadAt } : c)
+        : [...conversations, { ...conversation, lastReadAt }] });
     },
-    markAllConversationsRead: () => {
-      const s = get();
+
+    markAllConversationsRead: (threads) => {
       const now = TimeService.now();
-      set({
-        conversations: s.conversations.map(conv => {
-          const history = s.chatHistory[conv.id] || [];
-          const latestTs = history.length > 0 ? history[history.length - 1].timestamp : now;
-          return { ...conv, lastReadAt: Math.max(latestTs, now) };
-        }),
-      });
+      const original = new Map(get().conversations.map(c => [c.id, c]));
+      set({ conversations: threads.map(c => ({
+        ...(original.get(c.id) ?? c), lastReadAt: Math.max(c.lastTimestamp, now, c.lastReadAt),
+      })) });
     },
 
     addBillSearchHistory: (keyword) => {

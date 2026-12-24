@@ -28,7 +28,7 @@ const DraftsPage: React.FC = () => {
   const deleteSelectedDrafts = useSlackStore((s) => s.deleteSelectedDrafts);
   const resetDraftSelection = useSlackStore((s) => s.resetDraftSelection);
 
-  const drafts = conversations.filter((c) => c.draft.trim());
+  const drafts = conversations.filter((c) => c.draft.trim() || c.draftAttachment);
   const sent = messages
     .filter((m) => m.userId === ME && !m.deleted && m.threadParentId === null)
     .sort((a, b) => b.ts - a.ts);
@@ -159,7 +159,7 @@ const DraftsPage: React.FC = () => {
                       )}
                     </span>
                     <span className="block truncate text-[14px]" style={{ color: NEUTRAL.textSecondary }}>
-                      {c.draft}
+                      {c.draft} {c.draftAttachment && '📎 ' + c.draftAttachment.name}
                     </span>
                   </span>
                   {selecting && (

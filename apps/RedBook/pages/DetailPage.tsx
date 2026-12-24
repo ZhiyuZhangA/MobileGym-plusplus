@@ -19,6 +19,12 @@ export const DetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
+  const [shareStatus, setShareStatus] = useState('');
+  React.useEffect(() => {
+    if (!shareStatus) return;
+    const timer = setTimeout(() => setShareStatus(''), 1900);
+    return () => clearTimeout(timer);
+  }, [shareStatus]);
   const isShareOpen = searchParams.get('modal') === 'share';
   const modal = searchParams.get('modal');
   const navigate = useNavigate();
@@ -341,6 +347,7 @@ export const DetailPage: React.FC = () => {
             )}
             <div
                 className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all bg-transparent cursor-pointer"
+                role="button" aria-label="分享"
                 {...bindTap('note.share.open', { params: { id: id || '' } })}
             >
                 <Reply size={28} className="text-gray-900 transform -scale-x-100" />
@@ -348,7 +355,11 @@ export const DetailPage: React.FC = () => {
         </div>
       </div>
 
-      <ShareModal isOpen={isShareOpen} />
+      {isShareOpen && <ShareModal note={note} author={author?.name ?? note.authorId} onDone={message => {
+        setShareStatus(message);
+        back();
+      }} />}
+      {!isShareOpen && shareStatus && <div role="status" className="fixed z-[110] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/75 text-white rounded-xl px-5 py-3 text-sm pointer-events-none whitespace-nowrap">{shareStatus}</div>}
 
       {/* Content Scrollable Area */}
       <div

@@ -58,7 +58,7 @@ export const WheelColumn: React.FC<{
   const sizeClass = large ? 'w-(--app-wheel-width-large) h-(--app-wheel-height-large)' : medium ? 'w-(--app-wheel-width-medium) h-(--app-wheel-height-medium)' : 'w-(--app-wheel-width-small) h-(--app-wheel-height-small)';
 
   return (
-    <div className={`overflow-y-scroll no-scrollbar ${sizeClass}`} ref={containerRef}>
+    <div className={`overflow-y-scroll no-scrollbar ${sizeClass}`} ref={containerRef} data-scroll-managed="value">
       <div style={{ height: padHeight }} />
       {displayOptions.map((option, index) => (
         <div

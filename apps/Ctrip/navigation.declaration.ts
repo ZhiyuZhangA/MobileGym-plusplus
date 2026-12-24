@@ -1137,27 +1137,27 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "hotelSearch.city-open", from: "/hotel/search", to: "/hotel/city",
-      search: {}, searchParams: {}, mode: 'push', params: {},
+      search: {}, searchParams: {q:'string',rooms:'string',adults:'string',children:'string',checkIn:'string',checkOut:'string'}, mode: 'push', params: {},
       label: "城市选择", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
       id: "hotelSearch.query", from: "/hotel/search", to: "/hotel/list",
-      search: {}, searchParams: { city: 'string', q: 'string', checkIn: 'string', checkOut: 'string' }, mode: 'push', params: {},
+      search: {}, searchParams: { city: 'string', q: 'string', rooms:'string', adults:'string', children:'string', checkIn: 'string', checkOut: 'string' }, mode: 'push', params: {},
       label: "查询按钮", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
       id: "cityPicker.select", from: "/hotel/city", to: "/hotel/search",
-      search: {}, searchParams: { city: 'string' }, mode: 'replace', params: {},
+      search: {}, preserveParams:['q','rooms','adults','children','checkIn','checkOut'], searchParams: { city: 'string' }, mode: 'replace', params: {},
       label: "城市卡片", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
       id: "hotelList.toDetail", from: ["/hotel/list", "/hotel/map", "/mine/favorites"], to: "/hotel/:id",
-      search: {}, searchParams: { source: 'string' }, preserveParams: ['checkIn', 'checkOut', 'city', 'q'], mode: 'push', params: {},
+      search: {}, searchParams: { source: 'string' }, preserveParams: ['checkIn', 'checkOut', 'rooms', 'adults', 'children', 'city', 'q'], mode: 'push', params: {},
       label: "酒店卡片(卡片主体)", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
       id: "hotelList.toRoom", from: "/hotel/list", to: "/hotel/:id/rooms",
-      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'city', 'q'], mode: 'push', params: {},
+      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'rooms', 'adults', 'children', 'city', 'q'], mode: 'push', params: {},
       label: "卡片「订/¥价格」", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
@@ -1172,22 +1172,22 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "hotelDetail.toRoom", from: "/hotel/:id", to: "/hotel/:id/rooms",
-      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'city', 'q', 'source'], mode: 'push', params: {},
+      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'rooms', 'adults', 'children', 'city', 'q', 'source'], mode: 'push', params: {},
       label: "查看房型 / 房型卡", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
       id: "hotelDetail.toReview", from: ["/hotel/:id", "/orders"], to: "/hotel/:id/review",
-      search: {}, searchParams: { orderId: 'string' }, preserveParams: ['checkIn', 'checkOut', 'city', 'q', 'source'], mode: 'push', params: {},
+      search: {}, searchParams: { orderId: 'string' }, preserveParams: ['checkIn', 'checkOut', 'rooms', 'adults', 'children', 'city', 'q', 'source'], mode: 'push', params: {},
       label: "点评 tab/评分卡", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
       id: "hotelDetail.toFacilities", from: "/hotel/:id", to: "/hotel/:id/facilities",
-      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'city', 'q', 'source'], mode: 'push', params: {},
+      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'rooms', 'adults', 'children', 'city', 'q', 'source'], mode: 'push', params: {},
       label: "设施 tab", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
       id: "hotelDetail.toCs", from: "/hotel/:id", to: "/hotel/:id/cs",
-      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'city', 'q', 'source'], mode: 'push', params: {},
+      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'rooms', 'adults', 'children', 'city', 'q', 'source'], mode: 'push', params: {},
       label: "底部「问酒店」", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
@@ -1202,7 +1202,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "hotelRoom.toBooking", from: "/hotel/:id/rooms", to: "/hotel/:id/booking",
-      search: {}, searchParams: { roomId: 'string', checkIn: 'string', checkOut: 'string' }, preserveParams: ['checkIn', 'checkOut', 'city', 'q', 'source'], mode: 'push', params: {},
+      search: {}, searchParams: { roomId: 'string', checkIn: 'string', checkOut: 'string' }, preserveParams: ['checkIn', 'checkOut', 'rooms', 'adults', 'children', 'city', 'q', 'source'], mode: 'push', params: {},
       label: "房型方案「订」", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
@@ -1212,7 +1212,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "hotelCs.toInfo", from: "/hotel/:id/cs", to: "/hotel/:id/cs/info",
-      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'city', 'q', 'source'], mode: 'push', params: {},
+      search: {}, searchParams: {}, preserveParams: ['checkIn', 'checkOut', 'rooms', 'adults', 'children', 'city', 'q', 'source'], mode: 'push', params: {},
       label: "右上设置→聊天信息", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
@@ -1237,7 +1237,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "flightSearch.toCalendar", from: "/flight/search", to: "/flight/calendar",
-      search: {}, searchParams: { from: 'string', to: 'string', passengers: 'string' }, mode: 'push', params: {},
+      search: {}, searchParams: { from: 'string', to: 'string', passengers: 'string', date:'string', direct:'string' }, mode: 'push', params: {},
       label: "出发日期", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
@@ -1252,17 +1252,17 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "flightList.toDetail", from: "/flight/list", to: "/flight/:no",
-      search: {}, searchParams: {}, preserveParams: ['from', 'to', 'date', 'direct'], mode: 'push', params: {},
+      search: {}, searchParams: {}, preserveParams: ['from', 'to', 'date', 'direct', 'passengers'], mode: 'push', params: {},
       label: "航班卡片", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
-      id: "flightList.toAlert", from: "/flight/list", to: "/flight/alert",
+      id: "flightList.toAlert", from: ["/flight/list","/flight/search"], to: "/flight/alert",
       search: {}, searchParams: { from: 'string', to: 'string' }, preserveParams: ['from', 'to', 'date'], mode: 'push', params: {},
       label: "低价提醒", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
       id: "flightDetail.toBooking", from: "/flight/:no", to: "/flight/:no/booking",
-      search: {}, searchParams: {}, preserveParams: ['from', 'to', 'date', 'direct'], mode: 'push', params: {},
+      search: {}, searchParams: { fare:'string', addon:'string' }, preserveParams: ['from', 'to', 'date', 'direct', 'passengers'], mode: 'push', params: {},
       label: "票价方案「订」", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
@@ -1287,7 +1287,7 @@ export const NAVIGATION_DECLARATION = {
     },
     {
       id: "cashier.pay", from: "/cashier", to: "/cashier/success",
-      search: {}, searchParams: {}, mode: 'replace', params: {},
+      search: {}, searchParams: { orderId:'string' }, mode: 'replace', params: {},
       label: "底部「银行卡支付¥X」", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
@@ -1418,7 +1418,7 @@ export const NAVIGATION_DECLARATION = {
       label: "取消订单", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },
     {
-      id: "mine.toOrders", from: ["/mine", "/hotel/:id", "/hotel/search", "/trip", "/orders/:id/rebook", "/orders/:id", "/cashier/success"], to: "/orders",
+      id: "mine.toOrders", from: ["/orders/:id/cancel", "/mine", "/hotel/:id", "/hotel/search", "/trip", "/orders/:id/rebook", "/orders/:id", "/cashier/success"], to: "/orders",
       search: {}, searchParams: { state: 'string' }, mode: 'push', params: {},
       label: "全部订单/各状态订单", ui: { placement: 'none', icon: 'forward', gesture: 'tap' },
     },

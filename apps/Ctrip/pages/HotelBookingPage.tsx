@@ -1,10 +1,11 @@
+import { usePageState } from '@/os/hooks/usePageState';
 import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useCtripStore } from '../state';
 import { useCtripGestures } from '../hooks/useCtripGestures';
 import { useCtripStrings } from '../hooks/useCtripStrings';
 import { TopBar, Img, Price, Stepper } from '../components/ui';
-import { systemMonthDay } from '../utils/travelDate';
+import { systemMonthDay, dateFromMonthDay, travelDate } from '../utils/travelDate';
 
 /** 酒店填单：按 roomId 取对应房型。 */
 export default function HotelBookingPage() {
@@ -22,10 +23,10 @@ export default function HotelBookingPage() {
   const recordTaskAudit = useCtripStore((st) => st.recordTaskAudit);
   const hotel = hotels.find((h) => h.id === id);
   const room = hotel?.rooms.find((r) => r.id === roomId) || hotel?.rooms[0];
-  const [rooms, setRooms] = React.useState(1);
-  const [reqs, setReqs] = React.useState<string[]>([]);
-  const [name, setName] = React.useState(travelers[0]?.name || '陈一诺');
-  const [phone, setPhone] = React.useState(travelers[0]?.phone || '138****0001');
+  const [rooms, setRooms] = usePageState('rooms', Number(sp.get('rooms') || 1));
+  const [reqs, setReqs] = usePageState<string[]>('reqs', []);
+  const [name, setName] = usePageState('name', travelers[0]?.name || '陈一诺');
+  const [phone, setPhone] = usePageState('phone', travelers[0]?.phone || '138****0001');
 
   React.useEffect(() => {
     if (!hotel || !room) return;
@@ -35,11 +36,7 @@ export default function HotelBookingPage() {
     });
   }, [hotel, room, rooms, checkIn, checkOut, name, recordTaskAudit]);
 
-  const nights = React.useMemo(() => {
-    const a = Number(checkIn.split('-').pop() || 5);
-    const b = Number(checkOut.split('-').pop() || 6);
-    return Math.max(1, b - a);
-  }, [checkIn, checkOut]);
+  const nights = Math.max(1, Math.round((dateFromMonthDay(checkOut).getTime() - dateFromMonthDay(checkIn).getTime()) / 86400000));
 
   if (!hotel || !room) {
     return (
@@ -107,11 +104,13 @@ export default function HotelBookingPage() {
           <Price value={amount} size="l" />
           <div className="text-[11px] text-[#999999]">{s.t('在线支付')}</div>
         </div>
-        <button
+        <button disabled={!name.trim() || !/^1\d{10}$/.test(phone)}
           {...bindTap('hotelBooking.toCashier', {
-            beforeTrigger: () => startBooking({ category: 'hotel', title: hotel.name, subtitle: `${room.name} · ${rooms}间${nights}晚 · ${checkIn}至${checkOut}`, amount, image: hotel.image }),
+            beforeTrigger: () => startBooking({ category: 'hotel', title: hotel.name, subtitle: `${room.name} · ${rooms}间${nights}晚 · ${checkIn}至${checkOut}`, amount, image: hotel.image, date:travelDate(checkIn),
+              details:{name,contact:phone,room:room.name,rooms,nights,checkIn,checkOut,requests:reqs,
+                adults:Number(sp.get('adults')||2),children:Number(sp.get('children')||0)} }),
           })}
-          className="rounded-full bg-gradient-to-r from-[#FF9F45] to-[#FF6A2C] text-white text-[15px] font-medium px-8 py-2.5 border-none cursor-pointer"
+          className="disabled:opacity-40 rounded-full bg-gradient-to-r from-[#FF9F45] to-[#FF6A2C] text-white text-[15px] font-medium px-8 py-2.5 border-none cursor-pointer"
         >{s.t('立即支付')}</button>
       </div>
     </div>

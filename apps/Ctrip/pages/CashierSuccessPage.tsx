@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useCtripStore } from '../state';
 import { useCtripGestures } from '../hooks/useCtripGestures';
 import { useCtripStrings } from '../hooks/useCtripStrings';
@@ -10,7 +11,9 @@ export default function CashierSuccessPage() {
   const s = useCtripStrings();
   const { bindTap, go } = useCtripGestures();
   const orders = useCtripStore((s) => s.orders);
-  const latest = orders[0];
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const latest = orders.find(o => o.id === params.get('orderId'));
 
   return (
     <div className="flex flex-col h-full bg-[#F5F6F8]" data-status-bar-foreground="dark">
@@ -37,7 +40,7 @@ export default function CashierSuccessPage() {
           >{s.t('返回首页')}</button>
           <button
             {...bindTap({ kind: 'action', id: 'paySuccess.toOrders' }, {
-              onTrigger: () => go('paySuccess.toOrders', {}, { popTo: '/', mode: 'push' }),
+              onTrigger: () => latest ? navigate('/orders/'+latest.id, {replace:true}) : go('paySuccess.toOrders'),
             })}
             className="flex-1 py-2.5 rounded-full bg-gradient-to-r from-[#33A5FF] to-[#0086F6] text-white text-[15px] border-none cursor-pointer"
           >{s.t('查看订单')}</button>

@@ -1,3 +1,5 @@
+import { receiveIncomingSms } from './SmsProvider';
+import type { SmsVerification } from '../../system/Sms/types';
 import BroadcastBus from '../BroadcastBus';
 
 let unregisterSmsReceiver: (() => void) | null = null;
@@ -8,13 +10,7 @@ function registerSmsReceiverBootstrap(): void {
     const from = String(intent?.extras?.from ?? '').trim();
     const body = String(intent?.extras?.body ?? '').trim();
     if (!from || !body) return;
-    void import('./SmsProvider')
-      .then(({ receiveIncomingSms }) => {
-        receiveIncomingSms(from, body);
-      })
-      .catch((error) => {
-        console.error('[SmsReceiverBootstrap] failed to handle incoming sms', error);
-      });
+    receiveIncomingSms(from, body, intent.extras?.verification as SmsVerification | undefined);
   });
 }
 
