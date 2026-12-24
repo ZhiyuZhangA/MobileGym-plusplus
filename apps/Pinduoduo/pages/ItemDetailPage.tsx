@@ -6,7 +6,6 @@ import { usePinduoduoStore } from '../state';
 import { Img, PriceYuan, FufeiTag, showToast, wontfix, Tag } from '../components/ui';
 import { IcNavBack, IcStore, IcHeart, IcHeadphones, IcShare, IcClose, IcChevronRight, IcStar } from '../res/icons';
 import { sharePlainText } from '@/os/shareBridge';
-import { PayPinCapture } from '@/os/components/PayPinCapture';
 
 const PAY_METHODS = ['先用后付', '微信支付', '支付宝', '多多钱包余额', '银行卡'];
 
@@ -606,8 +605,7 @@ function PwdPanel({ amount, onDone, bindTap, bindBack }: any) {
   return (
     <div className="absolute inset-0 z-40 flex flex-col justify-end">
       <div className="absolute inset-0 bg-black/50" {...bindBack()} />
-      <div className="relative bg-white rounded-t-2xl p-4" data-keep-keyboard>
-        <PayPinCapture value={digits} onChange={apply} />
+      <div className="relative bg-white rounded-t-2xl p-4">
         <div className="text-center font-medium mb-1">请输入多多钱包密码</div>
         <div className="text-center text-[13px] text-[#999] mb-3">¥{amount.toFixed(2)}</div>
         <div className="flex justify-center gap-2 mb-4">

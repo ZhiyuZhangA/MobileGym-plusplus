@@ -14,7 +14,7 @@ import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import { localizeBankName } from '../utils/localizeBankName';
 import { AddBankCardPage } from './AddBankCardPage';
 import type { AlipayUserInfo } from '../types';
-import { PayPinCapture } from '@/os/components/PayPinCapture';
+import { PayPinDisplay } from '@/os/components/PayPinDisplay';
 import { usePageState } from '@/os/hooks/usePageState';
 
 export function getCashierExpectedPassword(userInfo: Pick<AlipayUserInfo, 'paymentPassword'> | null | undefined): string {
@@ -259,8 +259,8 @@ export const CashierPage: React.FC = () => {
 
           {/* Password dots (only visible when modal is open) */}
           {isPasswordModalVisible && (
-            <div className="mt-8" data-keep-keyboard>
-              <PayPinCapture boxed value={password} onChange={input} />
+            <div className="mt-8">
+              <PayPinDisplay boxed value={password} />
               {/* Error message space */}
               <div className="h-6 mt-1 flex items-center justify-center">
                 {error && <span role="alert" className="text-[#FF3B30] text-sm">

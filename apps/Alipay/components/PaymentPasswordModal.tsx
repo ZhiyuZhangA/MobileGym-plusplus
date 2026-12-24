@@ -8,7 +8,7 @@ import { useAlipayStrings } from '../hooks/useAlipayStrings';
 import { useLocale } from '@/apps/Alipay/locale';
 import { localizeBankName } from '../utils/localizeBankName';
 import { usePaymentPin } from '../payPin';
-import { PayPinCapture } from '@/os/components/PayPinCapture';
+import { PayPinDisplay } from '@/os/components/PayPinDisplay';
 
 interface BankCardInfo {
   id: string;
@@ -81,7 +81,6 @@ export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
       <div
         className="w-full max-w-[430px] bg-app-bg rounded-t-xl overflow-hidden animate-in slide-in-from-bottom duration-300 flex flex-col max-h-[92%]"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-        data-keep-keyboard
       >
         {/* Header */}
         <div className="relative bg-app-surface border-b border-gray-100 p-4 text-center flex-shrink-0">
@@ -109,7 +108,7 @@ export const PaymentPasswordModal: React.FC<PaymentPasswordModalProps> = ({
                 onClick={() => setBinding(true)}>{isEnglish ? 'Add a bank card' : '添加银行卡'}<IcNavForward size={16}/></button>
             </div>
 
-            {payable ? <PayPinCapture value={password} onChange={input} /> :
+            {payable ? <PayPinDisplay value={password} /> :
               <p className="text-sm text-gray-500">{isEnglish ? 'Choose another method' : '请选择其他付款方式或添加银行卡'}</p>}
             <div className="h-6 mt-2">
               {error && <div role="alert" className="text-[#FF3B30] text-sm">{s.incorrect_payment_password}</div>}

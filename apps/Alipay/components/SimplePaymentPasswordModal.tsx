@@ -3,7 +3,7 @@ import React from 'react';
 import { IcDelete, IcClose } from '../res/icons';
 import { useAlipayGestures } from '../hooks/useAlipayGestures';
 import { usePaymentPin } from '../payPin';
-import { PayPinCapture } from '@/os/components/PayPinCapture';
+import { PayPinDisplay } from '@/os/components/PayPinDisplay';
 interface SimplePaymentPasswordModalProps {
   visible: boolean;
   expectedPassword: string;
@@ -17,7 +17,7 @@ export const SimplePaymentPasswordModal: React.FC<SimplePaymentPasswordModalProp
 }) => {
   const s = useAlipayStrings();
   const { bindTap, bindBack } = useAlipayGestures();
-  const { password, error, input, handleNumberClick, handleDelete } =
+  const { password, error, handleNumberClick, handleDelete } =
     usePaymentPin(visible, expectedPassword, onSuccess);
 
   if (!visible) return null;
@@ -34,7 +34,7 @@ export const SimplePaymentPasswordModal: React.FC<SimplePaymentPasswordModalProp
             <div className="h-6 mt-2 text-sm">
               {error && <span role="alert" className="text-[#FF3B30]">{s.incorrect_payment_password}</span>}
             </div>
-            <PayPinCapture value={password} onChange={input} />
+            <PayPinDisplay value={password} />
             <button className="mt-5 text-app-primary text-base">{s.forgot_password_2}</button>
           </div>
         </div>

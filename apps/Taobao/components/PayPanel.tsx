@@ -3,7 +3,6 @@ import { Price } from './ui';
 import { useTaobaoGestures } from '../hooks/useTaobaoGestures';
 import { useStrings } from '../hooks/useStrings';
 import type { TaobaoStringKey } from '../res/strings';
-import { PayPinCapture } from '@/os/components/PayPinCapture';
 import { usePageState } from '@/os/hooks/usePageState';
 import { useAlipayStore } from '@/apps/Alipay/state';
 
@@ -45,8 +44,7 @@ export function PayPanel({
   return (
     <div className="absolute inset-0 z-40">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="absolute left-0 right-0 bottom-0 bg-app-surface rounded-t-2xl" data-keep-keyboard>
-        <PayPinCapture value={digits} onChange={apply} />
+      <div className="absolute left-0 right-0 bottom-0 bg-app-surface rounded-t-2xl">
         <div className="relative pt-4 pb-2 text-center">
           <button
             {...bindTap({ kind: 'action', id: 'pay.panel.close' }, { onTrigger: onClose })}

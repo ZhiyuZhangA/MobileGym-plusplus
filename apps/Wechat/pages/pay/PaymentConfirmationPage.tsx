@@ -7,7 +7,6 @@ import { useWechatStore } from '../../state';
 import { BackDispatcher } from '../../../../os/BackDispatcher';
 import { useActivityContext } from '../../../../os/ActivityContext';
 import { useWechatStrings } from '../../hooks/useWechatStrings';
-import { PayPinCapture } from '@/os/components/PayPinCapture';
 
 export const PaymentConfirmationPage: React.FC = () => {
   const { bindBack, bindTap } = useWechatGestures();
@@ -195,11 +194,7 @@ export const PaymentConfirmationPage: React.FC = () => {
       {showPassword && (
         <div className="fixed inset-0 z-50 flex flex-col justify-end">
             <div className="absolute inset-0 bg-black/60" onClick={() => setShowPassword(false)} />
-            <div className="bg-white rounded-t-xl animate-slide-up relative z-10 w-full pb-safe" data-keep-keyboard>
-                <PayPinCapture value={password} onChange={(next) => {
-                  setPassword(next);
-                  if (next.length === 6) setTimeout(onPasswordComplete, 300);
-                }} />
+            <div className="bg-white rounded-t-xl animate-slide-up relative z-10 w-full pb-safe">
                 <div className="flex justify-between items-center p-4 border-b border-gray-100">
                     <button className="text-gray-400 text-2xl leading-none" {...bindTap<HTMLButtonElement>({ kind: 'action', id: 'wechat.pay.cancel' }, { onTrigger: () => setShowPassword(false) })}>&times;</button>
                     <span className="text-[17px] font-bold">{t.pay_enter_password}</span>

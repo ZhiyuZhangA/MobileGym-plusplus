@@ -5,7 +5,7 @@ import { useAlipayGestures } from '../hooks/useAlipayGestures';
 import { AlipayBankCard } from '../types';
 import { useLocale } from '@/apps/Alipay/locale';
 import { usePaymentPin } from '../payPin';
-import { PayPinCapture } from '@/os/components/PayPinCapture';
+import { PayPinDisplay } from '@/os/components/PayPinDisplay';
 
 interface RechargePaymentModalProps {
   visible: boolean;
@@ -28,7 +28,7 @@ export const RechargePaymentModal: React.FC<RechargePaymentModalProps> = ({
   const { bindTap, bindBack } = useAlipayGestures();
   const locale = useLocale();
   const isEnglish = locale === 'en';
-  const { password, error, input, handleNumberClick, handleDelete } =
+  const { password, error, handleNumberClick, handleDelete } =
     usePaymentPin(visible, expectedPassword, onSuccess, actionVariant);
   const fingerprintText = isEnglish ? 'Use Fingerprint' : '使用指纹';
 
@@ -71,7 +71,7 @@ export const RechargePaymentModal: React.FC<RechargePaymentModalProps> = ({
           </div>
 
           <div className="pt-6 pb-6 px-6 text-center bg-white">
-            <PayPinCapture value={password} onChange={input} />
+            <PayPinDisplay value={password} />
             <div className="h-6 mt-4">
               {error && <div role="alert" className="text-[#FF3B30] text-sm mb-2">{s.incorrect_payment_password}</div>}
             </div>

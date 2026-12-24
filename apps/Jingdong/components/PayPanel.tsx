@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useJingdongGestures } from '../hooks/useJingdongGestures';
 import { PriceYuan } from './ui';
-import { PayPinCapture } from '@/os/components/PayPinCapture';
 
 /**
  * 支付密码弹层。展示确认页已选支付方式(不可再选);
@@ -39,8 +38,7 @@ export function PayPanel({
         {...bindTap({ kind: 'action', id: 'pay.panel.close' }, { onTrigger: onClose })}
         className="flex-1 bg-black/45"
       />
-      <div className="relative bg-white rounded-t-2xl" data-keep-keyboard>
-        <PayPinCapture value={digits} onChange={apply} />
+      <div className="relative bg-white rounded-t-2xl">
         <div className="relative pt-4 pb-2 text-center">
           <button
             {...bindTap({ kind: 'action', id: 'pay.panel.close' }, { onTrigger: onClose })}
